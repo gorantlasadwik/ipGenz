@@ -7,6 +7,24 @@ function file(name: string, rows: string[]) {
   return parsePlaylist(['#EXTM3U', ...rows].join('\r\n'), 'local-' + name, name)
 }
 
+test('twelve playlists keep distinct sources for each merged channel, movie and series', () => {
+  const files = Array.from({ length: 12 }, (_, n) => file('Sample ' + n, [
+    '#EXTINF:-1,Arena HD', 'https://media.example/live/' + n + '.ts',
+    '#EXTINF:-1,Orbit (2024)', 'https://media.example/movie/' + n + '.mp4',
+    '#EXTINF:-1,Road Show S01E01 - Pilot', 'https://media.example/series/' + n + '.mp4',
+  ]))
+  for (const [kind, name] of [['live', 'Arena'], ['movies', 'Orbit'], ['series', 'Road Show']] as const) {
+    const index = buildIndex(kind, files.flatMap(items => items[kind]))
+    assert.equal(index.all.length, 1)
+    const [title] = searchTitles(index.all, name)
+    assert.equal(title.sources.length, 12)
+    assert.equal(new Set(title.sources.map(source => source.providerId)).size, 12)
+    if (kind === 'series') {
+      assert.equal(title.sources[11].seasons?.[0].episodes[0].streamUrl, 'https://media.example/series/11.mp4')
+    }
+  }
+})
+
 test('import accepts media entries and skips playlist endpoints, unsupported schemes and duplicate URLs', () => {
   const items = file('A', [
     '#EXTINF:-1 group-title="Film, TV",News 4K', 'https://media.example/live/7.ts',

@@ -59,6 +59,9 @@ export default function PremiumLandingPage() {
     setIsDemoLoading(true)
     try {
       const data = await api.demoLogin()
+      localStorage.removeItem("profileId")
+      localStorage.removeItem("isSrk")
+      localStorage.removeItem("trialExpiry")
       localStorage.setItem("token", data.access_token)
       if (data.user?.isDemo) {
         localStorage.setItem("isDemo", "true")

@@ -99,9 +99,9 @@ export default function HomePage() {
               >
                 <Play fill="currentColor" size={16} className="md:w-5 md:h-5" /> PLAY
               </Link>
-              <button className="flex items-center justify-center w-10 h-10 md:w-12 md:h-12 rounded-full border-2 border-white/50 text-white hover:border-white transition flex-shrink-0">
-                <Plus size={20} className="md:w-6 md:h-6" />
-              </button>
+              <Link href="/providers" className="inline-flex items-center gap-2 rounded-full border border-white/40 bg-black/40 px-4 py-2.5 text-sm font-semibold hover:border-white">
+                <Plus size={17} /> Import playlists
+              </Link>
             </div>
           </div>
         )}
@@ -235,9 +235,9 @@ function ContentCard({ item, type }: { item: any, type: "movie" | "series" | "mi
       ) : (
         <div className="absolute inset-0 flex items-center justify-center p-4 text-center text-white/30">{item.name}</div>
       )}
-      <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/20 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-300 flex flex-col justify-end p-4">
+      <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-transparent to-transparent flex flex-col justify-end p-4">
         <div className="text-sm font-bold text-white truncate mb-2">{item.name}</div>
-        <Play className="fill-white text-white w-10 h-10 self-center mb-6 shadow-2xl drop-shadow-2xl transform scale-50 opacity-0 group-hover:scale-100 group-hover:opacity-100 transition-all duration-300 delay-100" />
+        <Play className="absolute inset-0 m-auto fill-white text-white w-10 h-10 drop-shadow-2xl scale-50 opacity-0 group-hover:scale-100 group-hover:opacity-100 transition-all duration-300 delay-100" />
       </div>
     </Link>
   );

@@ -116,14 +116,22 @@ export function useLive(source: string) {
         active.current = session
         session.on('error', () => fail('Could not play this source. Check the stream, browser access (CORS), and codec support.'))
         session.on('timeout', () => fail('The channel timed out.'))
-        // A finite playlist must never silently restart at its first segment.
-        session.on('ended', () => fail('The provider ended this broadcast.', false))
+        // The bundled channel checks are finite files. Preserve their timeline
+        // even when the full file downloads faster than playback.
+        const sample = url.origin === location.origin && /^\/demo\/channel(?:-low)?\.ts$/.test(url.pathname)
+        session.on('ended', () => {
+          if (closed) return
+          if (!sample) return fail('The provider ended this broadcast.', false)
+          release()
+          setMedia(undefined)
+          setStatus('stopped')
+        })
         session.on('resume', () => { if (!closed) setSuspended(true) })
         session.on('audioContextRunning', () => { if (!closed) setSuspended(false) })
         const format = url.searchParams.get('output')?.toLowerCase()
         const ext = format === 'm3u8' || format === 'hls' ? 'm3u8' : undefined
         await session.load(url.href, {
-          isLive: true, ...(ext && { ext }), http: { referrerPolicy: 'no-referrer' },
+          isLive: !sample, ...(ext && { ext }), http: { referrerPolicy: 'no-referrer' },
           ioLoaderOptions: { retryCount: 2 },
         })
         if (closed) return

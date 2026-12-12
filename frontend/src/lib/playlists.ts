@@ -118,7 +118,7 @@ export async function localPlaylists(): Promise<Playlist[]> {
   try {
     return await new Promise<Playlist[]>((resolve, reject) => {
       const read = db.transaction('files').objectStore('files').index('profile').getAll(profile)
-      read.onsuccess = () => resolve(read.result)
+      read.onsuccess = () => resolve((read.result as Playlist[]).sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true })))
       read.onerror = () => reject(read.error)
     })
   } finally {

@@ -1,9 +1,11 @@
 import { api } from './api'
+import { demoTitles } from './demo'
 import { localPlaylists, type CatalogItem, type Kind } from './playlists'
 
 export type Title = CatalogItem & { sources: CatalogItem[] }
 type Index = ReturnType<typeof buildIndex>
 const cache = new Map<Kind, { expires: number; pending: Promise<Index> }>()
+let readingFiles: ReturnType<typeof localPlaylists> | undefined
 let scope = ''
 
 function clean(value: string) {
@@ -100,6 +102,17 @@ async function fetchRows(kind: Kind): Promise<CatalogItem[]> {
 
 export function clearCatalog() {
   cache.clear()
+  readingFiles = undefined
+}
+
+// Home and search request all three sections together. Read large playlists once.
+function readFiles() {
+  if (readingFiles) return readingFiles
+  const request = localPlaylists().finally(() => {
+    if (readingFiles === request) readingFiles = undefined
+  })
+  readingFiles = request
+  return request
 }
 
 export function catalog(kind: Kind) {
@@ -112,12 +125,14 @@ export function catalog(kind: Kind) {
   if (previous && previous.expires > Date.now()) return previous.pending
   const pending = Promise.allSettled([
     fetchRows(kind),
-    localPlaylists(),
+    readFiles(),
   ]).then(([remote, local]) => {
     const files = local.status === 'fulfilled' ? local.value : []
-    if (remote.status === 'rejected' && !files.length) throw remote.reason
+    const demo = localStorage.getItem('isDemo') === 'true'
+    if (remote.status === 'rejected' && !files.length && !demo) throw remote.reason
     const rows = remote.status === 'fulfilled' ? remote.value : []
-    return buildIndex(kind, rows.concat(files.flatMap(file => file.items[kind])))
+    const items = rows.concat(files.flatMap(file => file.items[kind]))
+    return buildIndex(kind, demo && !items.length ? demoTitles(kind) : items)
   })
   cache.set(kind, { expires: Date.now() + 60000, pending })
   pending.catch(() => {

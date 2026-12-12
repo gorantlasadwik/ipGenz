@@ -151,7 +151,7 @@ export default function ProvidersPage() {
           <h1 className="text-3xl md:text-4xl font-bold tracking-tight text-white mb-2">My Providers</h1>
           <p className="text-secondary-foreground text-sm md:text-lg">Manage your IPTV subscriptions and playlists.</p>
         </div>
-        {!isSrk && (
+        {!isSrk && !isDemo && (
           <button onClick={() => isDemo ? setShowDemoModal(true) : setShowAdd(true)} className="bg-primary text-white px-5 py-2.5 rounded-lg font-bold hover:bg-primary/90 transition flex items-center gap-2 flex-shrink-0">
             <Plus size={20} />
             Add Provider
@@ -159,7 +159,7 @@ export default function ProvidersPage() {
         )}
       </div>
 
-      {!isDemo && !isSrk && <PlaylistImport refresh={loadProviders} />}
+      {!isSrk && <PlaylistImport refresh={loadProviders} demo={isDemo} />}
 
       {/* Add Provider Modal */}
       {showAdd && (
@@ -282,7 +282,9 @@ export default function ProvidersPage() {
       )}
 
       {/* Provider List */}
-      {providers.length === 0 ? (
+      {providers.length === 0 && isDemo ? (
+        <p className="py-8 text-center text-zinc-400">Your demo shows sample clips until you import a playlist.</p>
+      ) : providers.length === 0 ? (
         <div className="text-center py-20">
           <Database size={64} className="mx-auto text-zinc-700 mb-4" />
           <h2 className="text-2xl font-bold text-white mb-2">No Providers Yet</h2>
@@ -339,7 +341,7 @@ export default function ProvidersPage() {
                   <div className="flex-1 text-center py-2 text-xs text-white/40 font-bold tracking-widest uppercase border border-white/5 rounded-md">
                     Admin Profile Locked
                   </div>
-                ) : !isDemo ? (
+                ) : !isDemo || provider.id.startsWith("local-") ? (
                   <>
                     {!provider.id.startsWith("local-") && <button onClick={() => handleSync(provider.id)} disabled={provider.status === "SYNCING"}
                       className="flex-1 bg-white/5 hover:bg-white/10 text-white px-4 py-2 rounded-md text-sm font-bold transition flex items-center justify-center gap-2 disabled:opacity-50">
