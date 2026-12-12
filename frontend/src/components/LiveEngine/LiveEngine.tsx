@@ -7,6 +7,7 @@ import { useLive } from './useLive'
 import { bufferedLiveConfig, bufferedPlayback } from './browserLive'
 import { activeCue, readCaptions, type Cue } from '@/lib/subtitleFile'
 import { ConvertedPlayer } from './ConvertedPlayer'
+import { LiveConverter } from './LiveConverter'
 import { isHls, nativeHls, preferNativeHls } from '@/lib/secureMedia'
 import type { TrackKind } from './decoder'
 import styles from './player.module.css'
@@ -36,16 +37,20 @@ function Playback(props: PlayerProps) {
   })
   const [device, setDevice] = useState(!capabilities.advanced || capabilities.preferDevice)
   const [convert, setConvert] = useState(false)
+  const [transcode, setTranscode] = useState(false)
+  const onLive = capabilities.advanced && !props.recording && isHls(props.source) && typeof MediaSource !== 'undefined'
+    ? () => setTranscode(true) : undefined
   const toAdvanced = useCallback(() => setDevice(false), [])
+  if (transcode) return <LiveConverter {...props} onBack={() => setTranscode(false)} />
   if (convert) return <ConvertedPlayer {...props} onBack={() => setConvert(false)} />
-  if (device) return <DevicePlayer {...props} bufferedHttp={capabilities.buffered} onAdvanced={capabilities.advanced ? toAdvanced : undefined} />
+  if (device) return <DevicePlayer {...props} onLive={onLive} bufferedHttp={capabilities.buffered} onAdvanced={capabilities.advanced ? toAdvanced : undefined} />
   const canConvert = props.recording && !isHls(props.source) && !/\.mpd(?:[?#]|$)/i.test(props.source)
-  return <AdvancedPlayer {...props} onDevice={() => setDevice(true)} onConvert={canConvert ? () => setConvert(true) : undefined} />
+  return <AdvancedPlayer {...props} onLive={onLive} onDevice={() => setDevice(true)} onConvert={canConvert ? () => setConvert(true) : undefined} />
 }
 
 // Native video keeps the system's inline, fullscreen, audio and caption controls.
 // An explicit engine switch unmounts the previous player before reading any bytes.
-function DevicePlayer({ source, channelName, bufferedHttp, onAdvanced }: PlayerProps & { onAdvanced?: () => void }) {
+function DevicePlayer({ source, channelName, bufferedHttp, onAdvanced, onLive }: PlayerProps & { onAdvanced?: () => void; onLive?: () => void }) {
   const ref = useRef<HTMLVideoElement>(null)
   const [failed, setFailed] = useState(false)
   const [attempt, setAttempt] = useState(0)
@@ -97,6 +102,7 @@ function DevicePlayer({ source, channelName, bufferedHttp, onAdvanced }: PlayerP
       </div>}
       {!failed && stats && <div className={styles.stats} aria-label="Playback statistics">{stats}</div>}
       {!failed && onAdvanced && <button onClick={onAdvanced} className="absolute right-3 top-3 rounded-full bg-black/70 px-3 py-2 text-xs">Advanced player</button>}
+      {onLive && <button className={styles.transcode} onClick={onLive}>Transcode live</button>}
       {failed && <div className={styles.state} role="status">
         <p>This browser could not play the stream.</p>
         <button onClick={() => { setFailed(false); setStats(''); setStatus(bufferedHttp ? 'Buffering…' : ''); setAttempt(n => n + 1) }}>Retry</button>
@@ -106,8 +112,8 @@ function DevicePlayer({ source, channelName, bufferedHttp, onAdvanced }: PlayerP
   )
 }
 
-function AdvancedPlayer({ source, channelName, recording = false, onDevice, onConvert, file }: PlayerProps & {
-  onDevice: () => void; onConvert?: () => void
+function AdvancedPlayer({ source, channelName, recording = false, onDevice, onConvert, onLive, file }: PlayerProps & {
+  onDevice: () => void; onConvert?: () => void; onLive?: () => void
 }) {
   const live = useLive(source, recording, file)
   function action() {
@@ -321,6 +327,7 @@ function AdvancedPlayer({ source, channelName, recording = false, onDevice, onCo
       <div className={styles.top}>
         <strong>{channelName}</strong>
         {media?.height ? <span>{media.height}p</span> : null}
+        {onLive && <button className={styles.transcode} onClick={onLive}>Transcode live</button>}
       </div>
       {status === 'live' && live.suspended && !menu &&
         <button className={styles.sound} onClick={mute}><VolumeX size={16} /> Enable sound</button>}
@@ -357,6 +364,7 @@ function AdvancedPlayer({ source, channelName, recording = false, onDevice, onCo
             {live.orderedAudio && <button onClick={() => { setMenu(undefined); live.switchAudioMode() }}>
               <AudioLines />{live.convertAudio ? 'Use original audio' : 'Convert audio to AAC'}
             </button>}
+            {onLive && <button onClick={onLive}><Monitor />Transcode live</button>}
             {onConvert && <button onClick={onConvert}><RotateCw />Convert clip on device</button>}
             <button onClick={() => { setMenu(undefined); live.restart() }}><RotateCw />Reload stream</button>
             <footer>{[media.video, media.width && media.width + ' × ' + media.height, selected('audio')].filter(Boolean).join(' · ')}</footer>

@@ -1,7 +1,7 @@
 // A single ordered reader for live HLS with independent MPEG-TS segments.
 // Leave encryption, byte ranges, alternate renditions and fMP4 to libmedia.
-export type Part = { seq: number; url: string; duration: number }
-type Variant = { url: string; label: string }
+export type Part = { seq: number; url: string; duration: number; init?: string }
+type Variant = { url: string; label: string; height: number }
 type Index = { parts: Part[]; target: number }
 type Job = { part: Part; result?: Uint8Array; failed?: boolean; conversionFailed?: boolean; loading?: boolean }
 type Convert = (bytes: Uint8Array) => Promise<Uint8Array>
@@ -34,13 +34,20 @@ function variants(text: string, base: string) {
     const height = line.match(/RESOLUTION=\d+x(\d+)/i)?.[1]
     const bandwidth = Number(line.match(/[:,]BANDWIDTH=(\d+)/)?.[1])
     const name = height ? height + 'p' : 'Source ' + (list.length + 1)
-    list.push({ url: mediaUrl(next, base), label: bandwidth ? name + ' · ' + (bandwidth / 1e6).toFixed(1) + ' Mbps' : name })
+    list.push({ url: mediaUrl(next, base), height: Number(height) || 0, label: bandwidth ? name + ' · ' + (bandwidth / 1e6).toFixed(1) + ' Mbps' : name })
   })
   return list
 }
 
-export function parseIndex(text: string, base: string): Index | undefined {
-  if (!text.startsWith('#EXTM3U') || /^#EXT-X-(?:KEY|MAP|ENDLIST|BYTERANGE|GAP|PART|SKIP|DISCONTINUITY|I-FRAMES-ONLY|PLAYLIST-TYPE)(?::|\s*$)/m.test(text)) return
+export function parseIndex(text: string, base: string, independent = false): Index | undefined {
+  // The FFmpeg path opens each segment separately. It can use new init
+  // sections and reset timestamps at discontinuities. Never feed these to
+  // the continuous transport-stream decoder.
+  let init: string | undefined
+  if (independent) {
+    text = text.replace(/^#EXT-X-(?:KEY:METHOD=NONE|DISCONTINUITY)\s*$/gm, '')
+  }
+  if (!text.startsWith('#EXTM3U') || /^#EXT-X-(?:KEY|ENDLIST|BYTERANGE|GAP|PART|SKIP|DISCONTINUITY|I-FRAMES-ONLY|PLAYLIST-TYPE)(?::|\s*$)/m.test(text)) return
   const seq = Number(text.match(/^#EXT-X-MEDIA-SEQUENCE:(\d+)/m)?.[1])
   const target = Number(text.match(/^#EXT-X-TARGETDURATION:(\d+)/m)?.[1])
   if (!Number.isSafeInteger(seq) || !(target > 0 && target <= 30)) return
@@ -48,11 +55,16 @@ export function parseIndex(text: string, base: string): Index | undefined {
   let duration = 0
   for (const raw of text.split(/\r?\n/)) {
     const line = raw.trim()
+    if (line.startsWith('#EXT-X-MAP:')) {
+      const path = line.match(/^#EXT-X-MAP:URI="([^"]+)"$/)?.[1]
+      if (!independent || !path) return
+      init = mediaUrl(path, base)
+    }
     if (line.startsWith('#EXTINF:')) duration = Number(line.slice(8).split(',')[0])
     if (!line || line.startsWith('#')) continue
     const url = mediaUrl(line, base)
-    if (!/\.(?:ts|m2ts|mts)$/i.test(new URL(url).pathname) || !(duration > 0 && duration <= 30)) return
-    parts.push({ seq: seq + parts.length, url, duration })
+    if ((!independent && !/\.(?:ts|m2ts|mts)$/i.test(new URL(url).pathname)) || !(duration > 0 && duration <= 30)) return
+    parts.push({ seq: seq + parts.length, url, duration, ...(init && { init }) })
     duration = 0
   }
   if (parts.length) return { parts, target }
@@ -99,7 +111,7 @@ function download(url: string, parent: AbortSignal, count?: CountResponse) {
   return timed(parent, 35000, (signal, progress) => readSegment(url, signal, progress, count), 8000)
 }
 
-async function readSegment(url: string, signal: AbortSignal, progress: () => void, count?: CountResponse) {
+async function readSegment(url: string, signal: AbortSignal, progress: () => void, count?: CountResponse, independent = false) {
   const response = await fetch(url, { ...requestOptions, signal })
   if (response.status !== 200 || !response.body) throw new Error('Segment missing')
   const reader = response.body.getReader()
@@ -123,7 +135,7 @@ async function readSegment(url: string, signal: AbortSignal, progress: () => voi
     data.set(chunk, offset)
     offset += chunk.length
   }
-  if (size < 188 || size % 188 || data[0] !== 0x47) throw new Error('Incomplete transport stream')
+  if (!size || (!independent && (size < 188 || size % 188 || data[0] !== 0x47))) throw new Error('Incomplete segment')
   // Count only validated media, using the final response after redirects.
   if (!signal.aborted && response.url) count?.(response.url)
   return data
@@ -165,13 +177,13 @@ export class SegmentQueue {
   }
   private target: number
 
-  constructor(index: Index, private fetchPart = download, private convert?: Convert) {
+  constructor(index: Index, private fetchPart = download, private convert?: Convert, private independent = false) {
     const parts = index.parts
     this.target = index.target
     // Keep enough lead for one slow transfer, even with short segments.
     let start = parts.length
     let seconds = 0
-    const lead = parts[0].url.startsWith('http:') ? Math.min(30, Math.max(16, this.target * 2.5)) : Math.max(10, this.target + 1)
+    const lead = independent ? 30 : parts[0].url.startsWith('http:') ? Math.min(30, Math.max(16, this.target * 2.5)) : Math.max(10, this.target + 1)
     while (start > 0 && seconds < lead && parts.length - start < 8) {
       seconds += parts[--start].duration
     }
@@ -211,7 +223,7 @@ export class SegmentQueue {
       if (this.closed) return
       try {
         const { text, base } = await manifest(url, this.controller.signal)
-        const index = parseIndex(text, base)
+        const index = parseIndex(text, base, this.independent)
         if (!index) return this.fail('The live format changed. Reopen the stream to continue.')
         this.merge(index)
       } catch {
@@ -274,7 +286,7 @@ export class SegmentQueue {
     }
   }
 
-  async read(buffer: Uint8Array) {
+  private async readyJob(): Promise<Job & { result: Uint8Array } | number> {
     while (!this.closed) {
       const job = this.jobs.get(this.next)
       if (job?.conversionFailed) return this.fail('Audio conversion failed. Switch back to original audio.')
@@ -283,20 +295,10 @@ export class SegmentQueue {
         // Start with two complete segments when available. Do not wait for
         // the provider to publish another if it offers only one.
         const next = this.jobs.get(this.next + 1)
-        if (!this.firstRead || !next || next.result || next.failed || next.conversionFailed) {
+        if (this.independent || !this.firstRead || !next || next.result || next.failed || next.conversionFailed) {
           this.firstRead = false
           this.gapSince = 0
-          if (this.convert && this.offset === 0) this.continuePackets(job.result)
-          const n = Math.min(buffer.length, job.result.length - this.offset)
-          buffer.set(job.result.subarray(this.offset, this.offset + n))
-          this.offset += n
-          if (this.offset === job.result.length) {
-            this.jobs.delete(this.next++)
-            this.offset = 0
-            this.delivered++
-            this.pump()
-          }
-          return n
+          return { ...job, result: job.result }
         }
       }
       if (!this.gapSince) this.gapSince = Date.now()
@@ -312,6 +314,37 @@ export class SegmentQueue {
       })
     }
     return -1048576 // libmedia END
+  }
+
+  private advance() {
+    this.jobs.delete(this.next++)
+    this.offset = 0
+    this.delivered++
+    this.pump()
+  }
+
+  async read(buffer: Uint8Array) {
+    const job = await this.readyJob()
+    if (typeof job === 'number' || this.closed) return -1048576
+    if (this.convert && this.offset === 0) this.continuePackets(job.result)
+    const n = Math.min(buffer.length, job.result.length - this.offset)
+    buffer.set(job.result.subarray(this.offset, this.offset + n))
+    this.offset += n
+    if (this.offset === job.result.length) this.advance()
+    return n
+  }
+
+  // A single consumer owns each ArrayBuffer before transferring it to FFmpeg.
+  // Network prefetch continues while the worker converts this segment.
+  async take() {
+    const job = await this.readyJob()
+    if (typeof job === 'number' || this.closed) return
+    this.advance()
+    return { part: job.part, bytes: job.result }
+  }
+
+  transport() {
+    return { http: this.httpResponses, https: this.httpsResponses, retries: this.retries }
   }
 
   private fail(reason: string) {
@@ -337,20 +370,43 @@ export interface LiveInput {
   stop(): Promise<void>
 }
 
-export async function prepareQueue(url: string, selected: number, signal: AbortSignal, convert?: Convert) {
+function fetchMedia(url: string, parent: AbortSignal, count?: CountResponse) {
+  return timed(parent, 35000, (signal, progress) => readSegment(url, signal, progress, count, true), 8000)
+}
+
+export async function prepareQueue(url: string, selected: number, signal: AbortSignal, convert?: Convert, independent = false) {
   const master = await manifest(url, signal)
-  if (/^#EXT-X-(?:MEDIA:|SESSION-KEY:|CONTENT-STEERING:)/m.test(master.text)) return
+  if (/^#EXT-X-(?:SESSION-KEY:|CONTENT-STEERING:)/m.test(master.text)) return
+  if (independent ? /^#EXT-X-MEDIA:(?=.*TYPE=AUDIO)(?=.*URI=)/m.test(master.text) : /^#EXT-X-MEDIA:/m.test(master.text)) return
   const list = variants(master.text, master.base)
+  if (independent && selected < 0 && list.length) {
+    // Prefer a modest rendition to leave time for the encoder.
+    const cost = (h: number) => h ? Math.abs(h - 480) + Math.max(0, h - 540) : Infinity
+    selected = list.reduce((best, item, i) => cost(item.height) < cost(list[best].height) ? i : best, 0)
+  }
   const choice = list[selected] ? selected : 0
   const address = list[choice]?.url || url
   const media = list.length ? await manifest(address, signal) : master
-  const initial = parseIndex(media.text, media.base)
+  const initial = parseIndex(media.text, media.base, independent)
   if (!initial || signal.aborted) return
-  const queue = new SegmentQueue(initial, download, convert)
+  const queue = new SegmentQueue(initial, independent ? fetchMedia : download, convert, independent)
   signal.addEventListener('abort', () => queue.close(), { once: true })
   queue.follow(address)
+  let init: { url: string; bytes: Uint8Array } | undefined
   return {
     queue,
+    target: initial.target,
+    async take() {
+      const item = await queue.take()
+      if (!item || !item.part.init) return item
+      if (init?.url !== item.part.init) init = { url: item.part.init, bytes: await fetchMedia(item.part.init, signal) }
+      const length = init.bytes.length + item.bytes.length
+      if (length > maxBytes) throw new Error('Segment too large')
+      const bytes = new Uint8Array(length)
+      bytes.set(init.bytes)
+      bytes.set(item.bytes, init.bytes.length)
+      return { part: item.part, bytes }
+    },
     quality: { selected: choice, embedded: false, tracks: list.map(({ label }, id) => ({ label, id })) },
   }
 }

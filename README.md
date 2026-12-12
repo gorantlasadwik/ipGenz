@@ -122,10 +122,22 @@ Ingesting massive IPTV playlists containing up to 100k+ streams is handled async
 * **Fuzzy Title Matching:** Queries the TMDB database for matching movies/series and validates matches using release year comparisons.
 * **Metadata & Artwork Caching:** Downloads and serves high-resolution artwork through an optimized caching layer to minimize external API rate-limiting issues.
 
-### 🎞 Supported Stream Formats & Codecs
-ipGenz leverages a hybrid player stack to handle standard web streams and raw broadcasting formats directly in browser contexts.
+### 🎞 Live video and audio conversion
 
-The advanced player uses libmedia and WebAssembly. Native video, HLS.js and the standard on-demand player provide additional playback paths. FFmpeg runs on the device for compatible audio conversion and short clips. Audio tracks, subtitles and quality choices depend on the source. High-resolution software decoding can exceed a device's capabilities.
+On the [HTTPS player](https://ip-genz.vercel.app/player) or the [public HTTP player](http://ipgenz-live.surge.sh/), open a live HLS link and choose **Transcode live**. Use this when your browser struggles with a channel's video or sound. Compatible streams can stay on original playback for full quality and lower CPU usage.
+
+| Playback mode | What runs on your device |
+| --- | --- |
+| Original | Native video, HLS.js or the advanced libmedia decoder. Resolution, captions and audio tracks depend on the stream. |
+| Transcode live | A browser worker runs FFmpeg on each clear, independently decodable HLS segment. The player feeds H.264 video and stereo AAC audio to one MediaSource timeline in sequence. |
+| Convert audio to AAC | The advanced player copies the original video and converts audio for eligible MPEG-TS HLS streams. |
+| Convert clip on device | Short recordings convert to MP4 with H.264 up to 720p and stereo AAC. Remote clips need a readable response with a known size of at most 96 MiB. |
+
+**Auto** starts with a 480p output limit and can step down to 360p or 240p when encoding is slow. You can choose a fixed limit up to 720p. Changing resolution or the embedded audio track reopens the stream. **Original** leaves conversion mode. **Stats** shows processed segments, playback time, frame drops, interruptions and buffer depth. The initial FFmpeg download and prebuffer add startup time and live delay.
+
+Both builds ship **35 base decoder modules** for advanced playback. The FFmpeg build lists **465 decodable codec IDs** across 256 video and image codecs, 189 audio codecs and 20 subtitle codecs. It also lists 335 input readers. Those categories overlap with the player modules. These are build inventories. Only a subset has been tested with live media.
+
+Live conversion requires MediaSource, WebAssembly, workers, browser-readable media and sufficient processing speed. Separate audio playlists, encrypted inputs, byte ranges, partial segments, and continuous non-HLS transports require other playback paths. Live conversion does not preserve subtitles, HDR or surround sound. See [tested formats and limits](docs/playback-coverage.md).
 
 ---
 

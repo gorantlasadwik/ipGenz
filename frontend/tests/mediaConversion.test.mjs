@@ -43,19 +43,61 @@ function probe(bytes, name) {
 }
 
 const replies = new Map()
+let trackNames = []
 const self = {
   postMessage(reply) {
+    if (reply.tracks) { trackNames = reply.tracks; return }
     if (reply.progress === undefined) replies.get(reply.id)(reply)
   },
 }
 runInNewContext(workerScript, { self, createFFmpegCore: () => core, importScripts() {} })
 let id = 0
-function convert(kind, data) {
+function convert(kind, data, options = {}) {
   return new Promise(resolve => {
     replies.set(++id, resolve)
-    self.onmessage({ data: { id, kind, data } })
+    self.onmessage({ data: { id, kind, data, ...options } })
   })
 }
+
+test('live worker re-encodes independent segments as playable H.264 and AAC fragments', async () => {
+  for (const [v, a, ext] of [['mpeg2video', 'ac3', 'ts'], ['prores', 'alac', 'mov'],
+    ['libvpx', 'libopus', 'webm'], ['libx264', 'eac3', 'ts'], ['mpeg4', 'flac', 'mkv']]) {
+    const input = fixture(['-f', 'lavfi', '-i', 'testsrc=size=256x192:rate=25', '-f', 'lavfi', '-i',
+      'sine=frequency=440', '-t', '1', '-threads', '1', '-pix_fmt', v === 'prores' ? 'yuv422p10le' : 'yuv420p',
+      '-c:v', v, '-c:a', a, '-output_ts_offset', '45'], 'live.' + ext)
+    const result = await convert('live', input, { height: 360, duration: 1 })
+    assert.ok(result.bytes, v + ' ' + a + messages.join('\n'))
+    assert.ok(Buffer.from(result.bytes).includes('moof'))
+    const tracks = probe(result.bytes, 'check.mp4')
+    assert.match(tracks, /codec_name=h264/)
+    assert.match(tracks, /codec_name=aac/)
+    assert.equal((tracks.match(/start_time=0\.000000/g) || []).length, 2, tracks)
+  }
+})
+
+test('live conversion handles audio-only, video-only, bad options and recovery', async () => {
+  const audio = fixture(['-f', 'lavfi', '-i', 'sine', '-t', '1', '-c:a', 'flac'], 'only.flac')
+  const video = fixture(['-f', 'lavfi', '-i', 'testsrc=size=512x384:rate=25', '-t', '1', '-c:v', 'mpeg4'], 'only.mp4')
+  assert.equal((await convert('live', audio, { height: 720, duration: 32 })).error, 'format')
+  const options = { height: 240, duration: 1 }
+  const sound = await convert('live', audio, options)
+  assert.ok(sound.bytes, messages.join('\n'))
+  assert.match(probe(sound.bytes, 'test.mp4'), /codec_name=aac/)
+  const picture = await convert('live', video, options)
+  assert.ok(picture.bytes, messages.join('\n'))
+  assert.match(probe(picture.bytes, 'test.mp4'), /codec_name=h264/)
+})
+
+test('live track probe lists each embedded program track once and can select the second audio stream', async () => {
+  const source = fixture(['-f', 'lavfi', '-i', 'testsrc=size=128x96:rate=25', '-f', 'lavfi', '-i', 'sine',
+    '-f', 'lavfi', '-i', 'sine=frequency=660', '-t', '1', '-map', '0:v', '-map', '1:a', '-map', '2:a',
+    '-c:v', 'mpeg2video', '-c:a:0', 'ac3', '-c:a:1', 'mp2'], 'two.ts')
+  const result = await convert('live', source, { height: 480, duration: 1, inspect: true, audioIndex: 1 })
+  core.setLogger(({ message }) => messages.push(message))
+  assert.ok(result.bytes)
+  assert.deepEqual([...trackNames], ['Audio 1 · AC3', 'Audio 2 · MP2'])
+  assert.match(probe(result.bytes, 'selected.mp4'), /codec_name=aac/)
+})
 
 test('actual WASM converts lossless audio and professional video to AAC and H.264', async () => {
   const source = fixture(['-f', 'lavfi', '-i', 'testsrc=size=128x96:rate=10', '-f', 'lavfi', '-i',

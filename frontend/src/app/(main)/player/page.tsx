@@ -115,7 +115,7 @@ export default function PlayerPage() {
         <p className="mt-4 text-sm leading-6 text-zinc-400">
           {input.sample ? 'This 36-second HEVC test has two audio tracks. Switch from Dolby Digital Plus (440 Hz) to Dolby Digital (330 Hz) in Audio. ' : ''}
           {input.recording ? 'In Playback settings, try Software decoding or Convert clip on device for short files. Conversion uses extra memory and outputs up to 720p with stereo audio.' :
-            'For compatible MPEG-TS HLS streams, open Playback settings and choose Convert audio to AAC if the original sound fails.'}
+            'Choose Transcode live for compatible HLS streams to convert video and audio on this device. For audio alone, open Playback settings and choose Convert audio to AAC.'}
         </p>
       </> : <div className="grid items-start gap-5 md:grid-cols-2">
         <div className="rounded-2xl border border-white/10 bg-zinc-950 p-6">

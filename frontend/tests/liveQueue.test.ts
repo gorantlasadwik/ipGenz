@@ -2,6 +2,7 @@ import { test } from 'node:test'
 import { strict as assert } from 'node:assert'
 import { parseIndex, SegmentQueue, prepareQueue, asInput } from '../src/components/LiveEngine/liveQueue'
 import { ahead, bufferedLiveConfig, LiveProgress, startupGoal } from '../src/components/LiveEngine/browserLive'
+import { nextHeight, outputType } from '../src/components/LiveEngine/liveTranscode'
 
 const url = 'https://example.org/tv.m3u8'
 const playlist = (seq: number, count: number, suffix = '') =>
@@ -31,6 +32,47 @@ test('continuity measurements detect a clock loop, a skip and one long freeze, i
   p.sample(1600, 2, 302, true)
   p.sample(5600, 2, 302, false)
   assert.deepEqual([p.stutters, p.freezes, p.backwards, p.forwards], [1, 1, 1, 1])
+})
+
+test('live output advertises the encoded AVC profile and responds to processing pressure', () => {
+  const header = new TextEncoder().encode('ftypmoovavcC\x01\x42\xc0\x1fmp4amoof')
+  // Insert raw bytes since TextEncoder encodes non-ASCII as UTF-8.
+  header.set([1, 66, 192, 31], 12)
+  assert.equal(outputType(header).mime, 'video/mp4; codecs="avc1.42c01f,mp4a.40.2"')
+  assert.equal(outputType(new TextEncoder().encode('ftypmoovmp4amoof')).label, 'AAC')
+  assert.throws(() => outputType(new Uint8Array(1)))
+  assert.equal(nextHeight(480, 6, 4), 480)
+  assert.equal(nextHeight(480, 6, 5), 360)
+  assert.equal(nextHeight(240, 6, 7), 240)
+})
+
+test('conversion prepends cached initialization media and keeps independent segments ordered', async t => {
+  const ctrl = new AbortController()
+  const calls: string[] = []
+  t.mock.method(globalThis, 'fetch', async (path: string) => {
+    calls.push(path)
+    if (path === url) return new Response('#EXTM3U\n#EXT-X-STREAM-INF:RESOLUTION=1920x1080\nlarge.m3u8\n#EXT-X-STREAM-INF:RESOLUTION=854x480\nsmall.m3u8')
+    if (path.endsWith('small.m3u8')) return new Response(playlist(40, 2).replace(/\.ts/g, '.m4s')
+      .replace('#EXTINF', '#EXT-X-MAP:URI="init.mp4"\n#EXT-X-KEY:METHOD=NONE\n#EXTINF'))
+    return new Response(new Uint8Array([path.endsWith('init.mp4') ? 77 : id(path)]))
+  })
+  try {
+    const input = await prepareQueue(url, -1, ctrl.signal, undefined, true)
+    assert.equal(input?.quality.selected, 1)
+    assert.deepEqual([...(await input!.take())!.bytes], [77, 40])
+    assert.deepEqual([...(await input!.take())!.bytes], [77, 41])
+    assert.equal(calls.filter(x => x.endsWith('init.mp4')).length, 1)
+    const pending = input!.take()
+    ctrl.abort()
+    assert.equal(await pending, undefined)
+  } finally { ctrl.abort() }
+})
+
+test('conversion rejects protected, partial, on-demand and byte-range inputs', () => {
+  for (const tag of ['KEY:METHOD=AES-128,URI="key"', 'ENDLIST', 'BYTERANGE:20', 'PART:DURATION=1',
+    'MAP:URI="init.mp4",BYTERANGE="200@0"']) {
+    assert.equal(parseIndex(playlist(1, 2) + '\n#EXT-X-' + tag, url, true), undefined)
+  }
 })
 
 test('absolute HTTP segments can use the same secure origin only', () => {

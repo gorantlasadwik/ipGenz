@@ -24,6 +24,31 @@
 .player button:hover, .player button[aria-expanded=true] { background: #ffffff20; }
 .player button:focus-visible, .player input:focus-visible { outline: 2px solid white; }
 .player button:disabled { cursor: default; opacity: .72; }
+.convertedVideo { width: 100%; height: 100%; object-fit: contain; }
+.player .transcode, .conversionBar button, .conversionBar select, .output {
+  font-size: 12px;
+  color: #fff;
+  background: #101014de;
+  border: 1px solid #ffffff35;
+  border-radius: 9px;
+  padding: 8px 11px;
+}
+.player .transcode:hover, .conversionBar button:hover { background: #39393e; }
+.player > .transcode, .conversionBar, .output {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  z-index: 1;
+}
+.top .transcode { pointer-events: auto; margin-left: auto; }
+.player[data-visible=false] .top .transcode { pointer-events: none; }
+.conversionBar { display: flex; gap: 6px; align-items: center; max-width: calc(100% - 20px); }
+.conversionBar select { min-width: 0; text-overflow: ellipsis; }
+.output { left: auto; right: 10px; pointer-events: none; }
+@container (max-width: 580px) {
+  .output { display: none; }
+  .conversionBar button, .conversionBar select { padding: 6px; }
+}
 .surface, .touch, .state { position: absolute; inset: 0; }
 .surface { pointer-events: none; }
 .surface video { width: 100%; height: 100%; object-fit: contain; }

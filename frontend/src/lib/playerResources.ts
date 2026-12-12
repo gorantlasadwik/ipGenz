@@ -8,5 +8,5 @@ export interface PlayerResources {
 // implementations backed by resources packaged in the HTML instead.
 export const resources: PlayerResources = {
   decoderUrl: () => '/libmedia/avplayer.js',
-  conversionWorker: () => new Worker('/ffmpeg/player-worker.js'),
+  conversionWorker: () => new Worker('/ffmpeg/player-worker.js?v=2'),
 }
