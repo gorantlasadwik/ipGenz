@@ -71,3 +71,22 @@ test('network retries return the same seat and keep fresh connection messages', 
   const retry = send('join',resume) as {id:string};
   expect(send('poll',owner)).toEqual({waiting:[{id:retry.id,name:'Jess',invited:false,resume:ticket.id}]});
 });
+
+test('late network routes stay between the admitted pair and expire with their ticket', () => {
+  const { owner, guest, approve } = setup();
+  const batch = [{candidate:'candidate:1 1 udp 1234 192.0.2.1 44000 typ host',sdpMLineIndex:0}];
+  const routes = JSON.stringify(batch);
+  expect(() => send('paths',{...guest,routes})).toThrow();
+  send('admit',{...approve,packet:'ipg1.one'});
+  send('reply',{...guest,packet:'ipg1.two'});
+  expect(send('paths',{...guest,routes})).toEqual({routes:[]});
+  expect(() => send('paths',{...guest,token:'other',routes})).toThrow();
+  expect(send('paths',{...approve,routes})).toEqual({routes:batch});
+  expect(send('paths',{...guest,routes})).toEqual({routes:batch});
+  expect(() => send('paths',{...guest,routes:routes.replace('host','relay')})).toThrow();
+  expect(() => send('paths',{...guest,routes:'invalid'})).toThrow();
+  expect(() => send('paths',{...guest,routes:JSON.stringify(Array(33).fill(batch[0]))})).toThrow();
+  jest.advanceTimersByTime(46000);
+  expect(() => send('paths',{...guest,routes})).toThrow();
+  expect(send('poll',owner)).toEqual({waiting:[]});
+});

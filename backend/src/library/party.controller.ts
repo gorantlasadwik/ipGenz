@@ -20,15 +20,33 @@ type Ticket = {
   declined?: boolean;
   resume?: string;
   requestId?: string;
+  hostRoutes?: ReturnType<typeof routes>;
+  guestRoutes?: ReturnType<typeof routes>;
 };
 type Lobby = { owner: string; expires: number; tickets: Map<string, Ticket> };
-type Input = { action: string; requestId?: string; code?: string; token?: string; id?: string; name?: string; resume?: string; packet?: string };
+type Input = { action: string; routes?: string; requestId?: string; code?: string; token?: string; id?: string; name?: string; resume?: string; packet?: string };
 type Address = { ip: string; headers: { 'x-forwarded-for'?: string } };
 
 function packet(value?: string) {
   if (typeof value !== 'string' || !/^ipg1\.[A-Za-z0-9_-]{1,27500}$/.test(value))
     throw new BadRequestException('Invalid connection message.');
   return value;
+}
+
+// Each side can exchange late ICE candidates only for an admitted, answered
+// ticket. Route polling never extends its lifetime or sends call media.
+function routes(input?: string) {
+  if (typeof input !== 'string' || input.length > 16000) throw new BadRequestException();
+  let batch: unknown;
+  try { batch = JSON.parse(input); } catch { throw new BadRequestException(); }
+  if (!Array.isArray(batch) || batch.length > 32) throw new BadRequestException();
+  return batch.map(route => {
+    if (!Number.isInteger(route?.sdpMLineIndex) || route.sdpMLineIndex < 0 || route.sdpMLineIndex > 4 ||
+      typeof route.candidate !== 'string' || route.candidate.length > 480 ||
+      !/^candidate:[\x20-\x7e]+ typ (host|srflx|prflx)( [\x20-\x7e]*)?$/.test(route.candidate))
+      throw new BadRequestException();
+    return { candidate: route.candidate as string, sdpMLineIndex: route.sdpMLineIndex as number };
+  });
 }
 
 // One ephemeral mailbox per invitation. Signaling only. No user credentials,
@@ -100,6 +118,16 @@ export class PartyController implements OnModuleDestroy {
     }
 
     const ticket = id && room.tickets.get(id);
+    if (action === 'paths') {
+      if (!ticket || ticket.expires <= now || ticket.declined || !ticket.reply) throw missing();
+      if (token === room.owner) {
+        ticket.hostRoutes = routes(body.routes);
+        return { routes: ticket.guestRoutes || [] };
+      }
+      if (token !== ticket.token) throw missing();
+      ticket.guestRoutes = routes(body.routes);
+      return { routes: ticket.hostRoutes || [] };
+    }
     if (action === 'wait' || action === 'reply' || action === 'cancel') {
       if (!ticket || ticket.expires <= now || ticket.token !== token) throw missing();
       if (action === 'cancel') {
