@@ -1,4 +1,5 @@
-import { mediaURL, permission } from './media.js'
+import { mediaURL } from './media.js'
+import { fetchMedia } from './transport.js'
 
 // A port lives for one request. The decoder pulls bytes at its own pace.
 chrome.runtime.onConnect.addListener(port => {
@@ -16,16 +17,19 @@ chrome.runtime.onConnect.addListener(port => {
       if (!started) {
         started = true
         const url = mediaURL(message.url)
-        if (!await chrome.permissions.contains(permission(url))) throw new Error()
         const headers = {}
         if (message.range && /^bytes=\d+-\d*$/.test(message.range)) headers.Range = message.range
-        const res = await fetch(url, {
-          method: message.head ? 'HEAD' : 'GET', signal: abort.signal,
-          credentials: 'omit', cache: 'no-store', referrerPolicy: 'no-referrer', headers,
-        })
-        const destination = new URL(res.url)
-        if (destination.origin !== url.origin || ![200, 206].includes(res.status) ||
-            /^(text\/html|application\/(?:json|javascript))/i.test(res.headers.get('content-type') || '')) throw new Error()
+        const timeout = setTimeout(() => abort.abort('timeout'), 16000)
+        let result
+        try {
+          result = await fetchMedia(url, {
+            method: message.head ? 'HEAD' : 'GET', signal: abort.signal, headers,
+          })
+        } finally {
+          clearTimeout(timeout)
+        }
+        if (result.access) return port.postMessage({ access: result.access })
+        const res = result.response
         const info = {}
         for (const key of ['content-length', 'content-range', 'accept-ranges', 'content-type']) {
           const value = res.headers.get(key)
@@ -43,8 +47,10 @@ chrome.runtime.onConnect.addListener(port => {
         }
         port.postMessage({ bytes: chunks.join('') })
       }
-    } catch {
-      if (!abort.signal.aborted) port.postMessage({ error: true })
+    } catch (error) {
+      const reason = abort.signal.reason === 'timeout' ? 'timeout'
+        : /^(redirect|type|http-\d{3})$/.test(error.message) ? error.message : 'network'
+      if (!abort.signal.aborted || reason === 'timeout') port.postMessage({ error: reason })
       abort.abort()
     } finally {
       busy = false

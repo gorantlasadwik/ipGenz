@@ -106,11 +106,20 @@ export function LocalMedia({ source, children, onClose }: Props) {
   return <ExtensionMedia key={source} source={source} onClose={onClose}>{children}</ExtensionMedia>
 }
 
+function failureText(code: unknown) {
+  if (typeof code === 'string' && /^http-\d{3}$/.test(code)) return 'The media host returned HTTP ' + code.slice(5) + '.'
+  if (code === 'redirect') return 'Could not resolve the provider redirect. Check the local player update.'
+  if (code === 'type') return 'The media host did not return video or audio.'
+  if (code === 'timeout') return 'The media host did not respond in time.'
+  return 'Lost the connection to the media host.'
+}
+
 function ExtensionMedia({ source, children, onClose }: Props) {
   const frame = useRef<HTMLIFrameElement>(null)
   const [attempt, setAttempt] = useState(0)
   const [state, setState] = useState<'checking' | 'missing' | 'permission' | 'error' | 'ready'>('checking')
   const [url, setUrl] = useState('')
+  const [failure, setFailure] = useState('')
   useEffect(() => {
     const element = frame.current!
     let active = true
@@ -125,7 +134,14 @@ function ExtensionMedia({ source, children, onClose }: Props) {
           case 'hello':
             element.contentWindow!.postMessage({ ipgenz: 'connect', origin: address.origin }, extension)
             break
-          case 'permission': setState('permission'); break
+          case 'failure': setFailure(failureText(event.data.reason)); break
+          case 'receiving': setFailure(''); break
+          case 'permission':
+            session?.close()
+            session = undefined
+            setState('permission')
+            setFailure('')
+            break
           case 'ready': {
             const id = await ownerId()
             if (!active || session) return
@@ -155,6 +171,9 @@ function ExtensionMedia({ source, children, onClose }: Props) {
         className={state === 'permission' ? 'h-48 w-full max-w-md border-0' : 'hidden'} />
       {state !== 'ready' && onClose && <button onClick={onClose} className="absolute right-3 top-3 rounded-xl bg-zinc-800 px-4 py-2">Close</button>}
       {state === 'ready' && children(url)}
+      {state === 'ready' && failure && (
+        <p role="status" className="pointer-events-none absolute inset-x-3 bottom-16 z-10 mx-auto w-fit rounded-lg bg-black/85 px-3 py-2 text-center text-sm text-amber-200">{failure}</p>
+      )}
       {state === 'checking' && <p role="status">Connecting to the local player…</p>}
       {(state === 'missing' || state === 'error') && (
         <div className="max-h-full max-w-md overflow-y-auto px-5 py-4 text-center">

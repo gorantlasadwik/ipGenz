@@ -7,15 +7,20 @@ let provider
 let approved = false
 const reply = status => parent.postMessage({ ipgenz: status }, site)
 
-async function authorize() {
-  const access = permission(provider)
+async function authorize(host = provider) {
+  const access = permission(host)
+  const redirect = host.origin !== provider.origin
   if (!await chrome.permissions.contains(access)) {
     main.hidden = false
-    document.querySelector('strong').textContent = provider.host
+    document.querySelector('strong').textContent = host.host
+    if (redirect) {
+      document.querySelector('p').textContent = 'Your provider redirects playback to this media host. Only allow a host you trust. HTTP is unencrypted.'
+      button.textContent = 'Allow media host'
+    }
     reply('permission')
     button.onclick = async () => {
       try {
-        if (await chrome.permissions.request(access)) await authorize()
+        if (await chrome.permissions.request(access)) await authorize(host)
         else button.textContent = 'Request access again'
       } catch {
         button.textContent = 'Request access again'
@@ -48,7 +53,16 @@ function read(request, target) {
   port.onDisconnect.addListener(fail)
   port.onMessage.addListener(data => {
     if (closed) return
-    if (data.error) return fail()
+    if (data.access) {
+      approved = false
+      void authorize(new URL(data.access)).catch(() => reply('error'))
+      return fail()
+    }
+    if (data.error) {
+      parent.postMessage({ ipgenz: 'failure', reason: data.error }, site)
+      return fail()
+    }
+    if (data.status) reply('receiving')
     if (data.head) {
       target.postMessage(data)
       return close()

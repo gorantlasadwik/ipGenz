@@ -17,6 +17,7 @@ export function useLive(source: string, recording = false) {
   const [suspended, setSuspended] = useState(false)
   const [status, setStatus] = useState<Status>('loading')
   const [message, setMessage] = useState('')
+  const [stats, setStats] = useState('')
   const [media, setMedia] = useState<MediaInfo>()
   const [switching, setSwitching] = useState(false)
   const [running, setRunning] = useState(true)
@@ -39,6 +40,11 @@ export function useLive(source: string, recording = false) {
     if (!root || !running) return
     let disposed = false
     let failures = 0
+    let retries = 0
+    let resumeAt = BigInt(0)
+    let stalls = 0
+    let jumps = 0
+    const showStats = new URLSearchParams(location.search).get('stats') === '1'
     let retry: ReturnType<typeof setTimeout>
     let release = () => {}
 
@@ -77,6 +83,10 @@ export function useLive(source: string, recording = false) {
       let progress = Date.now()
       let clock: bigint | undefined
       let started = 0
+      let initial = 0
+      let previousFrames = 0
+      let frozen = false
+      if (showStats) setStats('Starting player · ' + retries + ' retries')
       let ready = false
       release = () => {
         if (closed) return
@@ -92,6 +102,7 @@ export function useLive(source: string, recording = false) {
         release()
         setMedia(undefined)
         if (canRetry && failures < 3) {
+          retries++
           setStatus('reconnecting')
           retry = setTimeout(start, 1000 * 2 ** failures++)
         } else {
@@ -108,7 +119,26 @@ export function useLive(source: string, recording = false) {
         }
         if (ready && player) {
           const current = player.currentTime
+          if (showStats) {
+            const counters = player.getStats()
+            const frames = Number(counters.videoFrameRenderCount)
+            if (clock === undefined) initial = Number(current)
+            else if (Number(current - clock) < -500) jumps++
+            const stuck = frames === previousFrames && frames > 0
+            if (stuck && !frozen) stalls++
+            frozen = stuck
+            previousFrames = frames
+            const wall = started ? (now - started) / 1000 : 0
+            setStats([
+              wall.toFixed(1) + 's elapsed', ((Number(current) - initial) / 1000).toFixed(1) + 's media',
+              frames + ' video frames', Number(counters.audioFrameRenderCount) + ' audio frames',
+              Number(counters.videoFrameDropCount) + ' dropped', Number(counters.videoDropPacketCount) + ' packets skipped',
+              Number(counters.videoDecodeErrorPacketCount) + ' decode errors', Number(counters.videoStutter) + ' stutters',
+              stalls + ' freezes', jumps + ' backwards jumps', retries + ' retries',
+            ].join(' · '))
+          }
           if (recording) {
+            if (current > 0 && !pendingSeek.current) resumeAt = current
             setPosition(Math.max(0, Number(current) / 1000))
             setDuration(Math.max(0, Number(player.getDuration()) / 1000))
           }
@@ -135,6 +165,8 @@ export function useLive(source: string, recording = false) {
         const sample = url.origin === location.origin && /^\/demo\/channel(?:-low)?\.ts$/.test(url.pathname)
         session.on('ended', () => {
           if (closed) return
+          // A finite file mislabeled as live must never auto-repeat. Retry only
+          // interrupted connections, with VOD resuming at the last known time.
           if (!recording && !sample) return fail('The provider ended this broadcast.', false)
           release()
           setMedia(undefined)
@@ -151,6 +183,14 @@ export function useLive(source: string, recording = false) {
         if (closed) return
         await session.play()
         if (closed) return
+        if (recording && resumeAt > 0) {
+          try {
+            await session.seek(resumeAt)
+          } catch {
+            return fail('Unable to resume this recording after reconnecting.', false)
+          }
+          if (closed) return
+        }
         session.setVolume(volumeRef.current, true)
         setSuspended(session.isSuspended())
         observer = new ResizeObserver(() => {
@@ -266,5 +306,5 @@ export function useLive(source: string, recording = false) {
     }
   }
 
-  return { paused, togglePause, position, duration, seek, host, status, message, media, switching, select, volume, setVolume, suspended, enableAudio, restart, stop }
+  return { stats, paused, togglePause, position, duration, seek, host, status, message, media, switching, select, volume, setVolume, suspended, enableAudio, restart, stop }
 }

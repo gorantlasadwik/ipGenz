@@ -55,6 +55,19 @@
   animation: spin .9s linear infinite;
 }
 @keyframes spin { to { transform: rotate(360deg); } }
+.stats {
+  position: absolute;
+  left: 3%;
+  right: 3%;
+  top: 16%;
+  pointer-events: none;
+  margin: auto;
+  width: fit-content;
+  padding: 6px 10px;
+  border-radius: 6px;
+  background: #000c;
+  font: 12px/1.5 monospace;
+}
 .top, .bar {
   position: absolute;
   left: 0;

@@ -31,6 +31,14 @@ export interface Decoder {
   play(): Promise<void>
   pause(): Promise<void>
   seek(time: bigint): Promise<void>
+  getStats(): {
+    videoFrameRenderCount: number
+    videoFrameDropCount: number
+    videoDropPacketCount: number
+    audioFrameRenderCount: number
+    videoDecodeErrorPacketCount: number
+    videoStutter: number
+  }
   getDuration(): bigint
   resume(): Promise<void>
   isSuspended(): boolean

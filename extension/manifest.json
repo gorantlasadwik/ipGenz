@@ -1,10 +1,11 @@
 {
   "manifest_version": 3,
   "name": "ipGenz Local Player",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Read media from an approved HTTP provider for playback in the ipGenz tab.",
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA3UnWvCTq1uRFxQVaSQAbhVm5mtUIBSq7qyzue6KgQUJPhsX7jLbtzaBLk23M1AVi/LohGdAnEOspJYoiGOBJtkwnkHygqWSpEhKlADfF71061mv2wfge7UlKJHdhvYx/hLN13TQezRQz274lFoWMi3AAkwrHkBEz8RFr+lUUAEKOCU5UmvF4cnbUQmbNDGHaE+dhAkA/b1t3fDflqVODaScyLQDSgpXCece2grhwh/ar17B1o1q2zm1fi4L6NtZIm4PyKp9zkJcb90WyH6zV7fnYJsVyUKI9aA04dq7yOc5M21UrONZJ3RB9iuuo/24nXCdmjyXK42TtfmC8Qf1mcwIDAQAB",
-  "optional_host_permissions": ["http://*/*"],
+  "permissions": ["webRequest"],
+  "optional_host_permissions": ["http://*/*", "https://*/*"],
   "background": { "service_worker": "worker.js", "type": "module" },
   "web_accessible_resources": [
     { "resources": ["reader.html"], "matches": ["https://ip-genz.vercel.app/*"] }

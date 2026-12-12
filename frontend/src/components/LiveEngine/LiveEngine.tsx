@@ -171,6 +171,7 @@ export function LiveEngine({ source, channelName, recording = false }: { source:
             {status === 'buffering' ? 'Buffering' : status === 'reconnecting' ? 'Reconnecting' : 'Tuning in'}</>}
         </div>
       )}
+      {live.stats && <div className={styles.stats} aria-label="Playback statistics">{live.stats}</div>}
       <div className={styles.top}>
         <strong>{channelName}</strong>
         {media?.height ? <span>{media.height}p</span> : null}
