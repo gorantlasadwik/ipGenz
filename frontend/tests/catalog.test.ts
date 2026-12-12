@@ -152,3 +152,24 @@ test('browse state survives detail navigation within each profile and only permi
     }
   }
 })
+
+
+import { filterSection, sortedSection } from '../src/lib/catalog'
+
+test('All Items search filters on the first letter, prioritizes prefixes and ignores suffixes', () => {
+  const entries = file('Public', [
+    '#EXTINF:-1 group-title="News",Alpha HD (1080p)', 'https://media.example/live/8.ts',
+    '#EXTINF:-1 group-title="Sports",+TV (576p) [Geo-blocked]', 'https://media.example/live/9.ts',
+    '#EXTINF:-1 group-title="News",DW Español (1080p)', 'https://media.example/live/10.ts',
+    '#EXTINF:-1 group-title="Sports",10 Bold', 'https://media.example/live/11.ts',
+  ])
+  const index = buildIndex('live', entries.live)
+  const all = sortedSection(index, undefined, 'name-asc')
+  assert.deepEqual(filterSection(all, 'd').map(t => t.name), ['DW Español (1080p)', '10 Bold'])
+  assert.equal(filterSection(all, 'dw espanol').length, 1)
+  assert.equal(filterSection(all, 'HD').length, 1)
+  assert.equal(filterSection(all, '').length, 4)
+  const news = index.categoryList.find(cat => cat.name === 'News')!
+  assert.equal(filterSection(sortedSection(index, news.id, 'name-desc'), 'd').length, 1)
+  assert.equal(filterSection(all, 'nothing here').length, 0)
+})

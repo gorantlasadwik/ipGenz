@@ -141,15 +141,64 @@ export function catalog(kind: Kind) {
   return pending
 }
 
-export function matches(title: Title, query: string) {
-  const needle = clean(query)
-  return !needle || clean(title.name).includes(needle) || title.sources.some(source => clean(source.name).includes(needle))
+// Cache normalized names once per catalog entry. A one-character search
+// should find "Discovery", without matching the D in every HD label.
+function searchable(value: string) {
+  return clean(value).normalize('NFD').replace(/(\p{Script=Latin})\p{M}+/gu, '$1').normalize('NFC')
+}
+
+const names = new WeakMap<Title, { full: string; name: string }[]>()
+function aliases(title: Title) {
+  const known = names.get(title)
+  if (known) return known
+  const values = new Set([title.name, ...title.sources.map(source => source.name)])
+  const result = Array.from(values, raw => {
+    const full = searchable(raw)
+    const name = full.replace(/\[(?:geo[- ]blocked|not 24\/7|occasional|offline)\]/gi, ' ')
+      .replace(/(?:^|\s)[[(]?(?:[48]k|uhd|fhd|hd|sd|hevc|h\.?26[45]|\d{3,4}[pi])[\])]?(?=\s|$)/gi, ' ').trim()
+    return { full, name: name || full }
+  })
+  names.set(title, result)
+  return result
+}
+
+export function filterSection(sorted: Title[], query: string) {
+  const needle = searchable(query)
+  if (!needle) return sorted
+  const one = Array.from(needle).length === 1
+  const starts: Title[] = []
+  const rest: Title[] = []
+  for (const title of sorted) {
+    let found = false
+    let prefix = false
+    for (const alias of aliases(title)) {
+      const name = one ? alias.name : alias.full
+      if (name.startsWith(needle)) { prefix = true; break }
+      if (name.includes(needle)) found = true
+    }
+    if (prefix) starts.push(title)
+    else if (found) rest.push(title)
+  }
+  return starts.concat(rest)
+}
+
+export function sortedSection(index: Index | undefined, categoryId: string | undefined, sort: string) {
+  if (!index) return []
+  const category = categoryId && Array.from(index.categories.values()).find(c => c.id === categoryId)
+  const items = category ? Array.from(category.titles) : index.all.slice()
+  return items.sort((a, b) => {
+    if (sort === 'name-desc') return b.name.localeCompare(a.name)
+    if (sort === 'rating-desc') return (b.rating || 0) - (a.rating || 0)
+    if (sort === 'year-desc') return (b.year || 0) - (a.year || 0)
+    if (sort === 'year-asc') return (a.year || 0) - (b.year || 0)
+    return a.name.localeCompare(b.name)
+  })
 }
 
 // Keep searches in the browser. Rank exact matches above approximate matches
 // using the same bigram similarity as the original provider search.
 export function searchTitles(titles: Title[], query: string) {
-  const needle = clean(query)
+  const needle = searchable(query)
   if (!needle) return []
   const compact = needle.replace(/\s/g, '')
   const pairs = new Map<string, number>()
@@ -158,7 +207,7 @@ export function searchTitles(titles: Title[], query: string) {
     pairs.set(pair, (pairs.get(pair) || 0) + 1)
   }
   function score(value: string) {
-    const name = clean(value)
+    const name = searchable(value)
     if (name === needle) return 4
     if (name.startsWith(needle)) return 3
     if (name.includes(needle)) return 2

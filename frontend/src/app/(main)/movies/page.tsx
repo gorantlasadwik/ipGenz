@@ -1,10 +1,11 @@
 "use client"
 
-import { useEffect, useState, useRef } from "react"
+import { useEffect, useState, useRef, useMemo } from "react"
 import { Play, Search, Star, Film, ChevronDown, SlidersHorizontal, Plus, X } from "lucide-react"
 import { readView, saveView } from "@/lib/browseState"
 import Link from "next/link"
-import { catalog, matches, type Title } from "@/lib/catalog"
+import { ResultCount, SectionSearch } from "@/components/SectionSearch"
+import { catalog, sortedSection, filterSection } from "@/lib/catalog"
 
 interface Category {
   id: string
@@ -21,14 +22,14 @@ export default function MoviesPage() {
   const [categoriesLoaded, setCategoriesLoaded] = useState(false)
   const [categoryQuery, setCategoryQuery] = useState("")
   const [moviesQuery, setMoviesQuery] = useState("")
-  const [debouncedMoviesQuery, setDebouncedMoviesQuery] = useState("")
   const [sortBy, setSortBy] = useState("name-asc")
   const [showSortDropdown, setShowSortDropdown] = useState(false)
   const [loading, setLoading] = useState(true)
 
   const [showCategories, setShowCategories] = useState(false)
   const gridContainerRef = useRef<HTMLDivElement>(null)
-  const restore = useRef(0)
+  const sidebarRef = useRef<HTMLDivElement>(null)
+  const restore = useRef({ main: 0, sidebar: 0 })
   useEffect(() => {
     let current = true
     const saved = readView("movies")
@@ -39,10 +40,9 @@ export default function MoviesPage() {
       setActiveCategory(result.categoryList.find(c => c.id === saved.category) || null)
       setCategoryQuery(saved.categoryQuery)
       setMoviesQuery(saved.query)
-      setDebouncedMoviesQuery(saved.query)
       setSortBy(saved.sort)
       setPageSize(saved.limit)
-      restore.current = saved.top
+      restore.current = { main: saved.top, sidebar: saved.sidebar }
       setCategoriesLoaded(true)
       setLoading(false)
     }).catch(() => {
@@ -54,7 +54,8 @@ export default function MoviesPage() {
   useEffect(() => {
     if (!categoriesLoaded) return
     const frame = requestAnimationFrame(() => {
-      if (gridContainerRef.current) gridContainerRef.current.scrollTop = restore.current
+      if (gridContainerRef.current) gridContainerRef.current.scrollTop = restore.current.main
+      if (sidebarRef.current) sidebarRef.current.scrollTop = restore.current.sidebar
     })
     return () => cancelAnimationFrame(frame)
   }, [categoriesLoaded])
@@ -62,8 +63,6 @@ export default function MoviesPage() {
   useEffect(() => {
     if (!categoriesLoaded) return
     saveView("movies", { query: moviesQuery, categoryQuery, category: activeCategory?.id || "", sort: sortBy, limit: pageSize })
-    const timer = setTimeout(() => setDebouncedMoviesQuery(moviesQuery), 180)
-    return () => clearTimeout(timer)
   }, [categoriesLoaded, moviesQuery, categoryQuery, activeCategory, sortBy, pageSize])
 
   const resetPosition = () => {
@@ -71,33 +70,24 @@ export default function MoviesPage() {
     saveView("movies", { top: 0 })
     if (gridContainerRef.current) gridContainerRef.current.scrollTop = 0
   }
+  function rememberResults() {
+    saveView("movies", { query: moviesQuery, categoryQuery, category: activeCategory?.id || "", sort: sortBy,
+      top: gridContainerRef.current?.scrollTop || 0, sidebar: sidebarRef.current?.scrollTop || 0, limit: pageSize })
+  }
   const handleSelectCategory = (cat: Category | null) => {
     resetPosition()
     setActiveCategory(cat)
-    setMoviesQuery("")
-    setDebouncedMoviesQuery("")
   }
 
   const totalMoviesCount = index?.all.length ?? 0
-  const category = activeCategory && index ? Array.from(index.categories.values()).find(c => c.id === activeCategory.id) : null
-  const movies: Title[] = category ? Array.from(category.titles) : index?.all || []
+  const movies = useMemo(() => sortedSection(index, activeCategory?.id, sortBy), [index, activeCategory, sortBy])
 
   // Filter categories based on search query
   const filteredCategories = categories.filter(cat =>
     cat.name.toLowerCase().includes(categoryQuery.toLowerCase())
   )
 
-  // Filter and sort movies client-side
-  const processedMovies = movies
-    .filter(item => matches(item, debouncedMoviesQuery))
-    .sort((a, b) => {
-      if (sortBy === "name-asc") return a.name.localeCompare(b.name)
-      if (sortBy === "name-desc") return b.name.localeCompare(a.name)
-      if (sortBy === "rating-desc") return (b.rating || 0) - (a.rating || 0)
-      if (sortBy === "year-desc") return (b.year || 0) - (a.year || 0)
-      if (sortBy === "year-asc") return (a.year || 0) - (b.year || 0)
-      return 0
-    })
+  const processedMovies = useMemo(() => filterSection(movies, moviesQuery), [movies, moviesQuery])
 
   if (loading && movies.length === 0 && categories.length === 0) {
     return (
@@ -154,7 +144,7 @@ export default function MoviesPage() {
           </div>
         </div>
 
-        <div className="flex-1 overflow-y-auto p-4 space-y-1">
+        <div ref={sidebarRef} className="flex-1 overflow-y-auto p-4 space-y-1">
           <button
             onClick={() => handleSelectCategory(null)}
             className={`w-full text-left px-3 py-2.5 rounded-lg font-medium text-sm transition-all duration-200 flex items-center justify-between ${!activeCategory ? "bg-primary text-white shadow-lg shadow-primary/20" : "text-zinc-400 hover:bg-white/5 hover:text-white"}`}
@@ -235,9 +225,7 @@ export default function MoviesPage() {
           <div className="flex items-center justify-between w-full md:w-auto">
             <div>
               <h1 className="text-2xl sm:text-3xl font-bold text-white font-outfit">{activeCategory?.name || "All Movies"}</h1>
-              <p className="text-xs text-zinc-400 mt-1">
-                Showing {Math.min(pageSize, processedMovies.length)} of {activeCategory ? activeCategory._count?.movies || 0 : totalMoviesCount} movies
-              </p>
+              <ResultCount limit={pageSize} matches={processedMovies.length} label="movies" query={moviesQuery}/>
             </div>
             {/* Mobile Categories Toggle Button */}
             <button 
@@ -250,22 +238,8 @@ export default function MoviesPage() {
           </div>
 
           <div className="flex flex-wrap items-center gap-3 w-full md:w-auto">
-            {/* Scoped Search Box */}
-            <div className="relative flex-1 w-full md:min-w-[320px] group">
-              <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none gap-2">
-                <Search className="h-4 w-4 text-zinc-400 group-focus-within:text-primary transition-colors flex-shrink-0" />
-                <span className="text-[10px] uppercase font-bold tracking-wider text-zinc-400 bg-white/5 border border-white/10 px-1.5 py-0.5 rounded max-w-[120px] truncate">
-                  {activeCategory ? activeCategory.name : "All Items"}
-                </span>
-              </div>
-              <input
-                type="text"
-                value={moviesQuery}
-                onChange={(e) => { resetPosition(); setMoviesQuery(e.target.value) }}
-                placeholder="Search in this section..."
-                className="w-full bg-zinc-900/90 border border-white/10 rounded-xl py-2 pl-32 pr-4 text-xs text-white placeholder-zinc-500 focus:outline-none focus:border-primary/80 focus:ring-1 focus:ring-primary/80 transition-all font-medium"
-              />
-            </div>
+            <SectionSearch label="movies" category={activeCategory?.name} value={moviesQuery}
+              change={value => { resetPosition(); setMoviesQuery(value) }}/>
 
             {/* Sorting Dropdown */}
             <div className="relative">
@@ -289,31 +263,31 @@ export default function MoviesPage() {
                   <div className="fixed inset-0 z-30" onClick={() => setShowSortDropdown(false)} />
                   <div className="absolute right-0 mt-2 w-48 bg-zinc-950/95 border border-white/10 rounded-xl shadow-2xl p-1 z-40 backdrop-blur-xl animate-in fade-in slide-in-from-top-1 duration-100">
                     <button
-                      onClick={() => { setSortBy("name-asc"); setShowSortDropdown(false); }}
+                      onClick={() => { resetPosition(); setSortBy("name-asc"); setShowSortDropdown(false); }}
                       className={`w-full text-left px-3 py-2 text-xs rounded-lg transition-colors hover:bg-white/5 ${sortBy === "name-asc" ? "text-primary font-semibold" : "text-zinc-300"}`}
                     >
                       Name (A-Z)
                     </button>
                     <button
-                      onClick={() => { setSortBy("name-desc"); setShowSortDropdown(false); }}
+                      onClick={() => { resetPosition(); setSortBy("name-desc"); setShowSortDropdown(false); }}
                       className={`w-full text-left px-3 py-2 text-xs rounded-lg transition-colors hover:bg-white/5 ${sortBy === "name-desc" ? "text-primary font-semibold" : "text-zinc-300"}`}
                     >
                       Name (Z-A)
                     </button>
                     <button
-                      onClick={() => { setSortBy("rating-desc"); setShowSortDropdown(false); }}
+                      onClick={() => { resetPosition(); setSortBy("rating-desc"); setShowSortDropdown(false); }}
                       className={`w-full text-left px-3 py-2 text-xs rounded-lg transition-colors hover:bg-white/5 ${sortBy === "rating-desc" ? "text-primary font-semibold" : "text-zinc-300"}`}
                     >
                       Highest Rating
                     </button>
                     <button
-                      onClick={() => { setSortBy("year-desc"); setShowSortDropdown(false); }}
+                      onClick={() => { resetPosition(); setSortBy("year-desc"); setShowSortDropdown(false); }}
                       className={`w-full text-left px-3 py-2 text-xs rounded-lg transition-colors hover:bg-white/5 ${sortBy === "year-desc" ? "text-primary font-semibold" : "text-zinc-300"}`}
                     >
                       Year (Newest)
                     </button>
                     <button
-                      onClick={() => { setSortBy("year-asc"); setShowSortDropdown(false); }}
+                      onClick={() => { resetPosition(); setSortBy("year-asc"); setShowSortDropdown(false); }}
                       className={`w-full text-left px-3 py-2 text-xs rounded-lg transition-colors hover:bg-white/5 ${sortBy === "year-asc" ? "text-primary font-semibold" : "text-zinc-300"}`}
                     >
                       Year (Oldest)
@@ -325,11 +299,7 @@ export default function MoviesPage() {
           </div>
         </div>
 
-        {moviesQuery !== debouncedMoviesQuery ? (
-          <div className="flex items-center justify-center py-20">
-            <div className="w-8 h-8 border-4 border-primary border-t-transparent rounded-full animate-spin" />
-          </div>
-        ) : processedMovies.length === 0 ? (
+        {processedMovies.length === 0 ? (
           <div className="flex flex-col items-center justify-center py-20 text-center px-12">
             <div className="text-6xl mb-4">🎬</div>
             <h2 className="text-2xl font-bold text-white mb-2">No Movies Found</h2>
@@ -344,9 +314,8 @@ export default function MoviesPage() {
                 href={`/movies/${movie.id}`} 
                 key={movie.id} 
                 className="group block title-tile"
-                onClick={() => {
-                  saveView("movies", { top: gridContainerRef.current?.scrollTop || 0, limit: pageSize })
-                }}
+                onClick={rememberResults}
+                prefetch={false}
               >
                 <div className="aspect-[2/3] w-full bg-white/5 relative flex items-center justify-center rounded-xl overflow-hidden border border-white/10 hover:border-white/30 transition-all hover:scale-[1.02] shadow-lg mb-3">
                   {movie.poster ? (

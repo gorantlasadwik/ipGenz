@@ -1,10 +1,11 @@
 "use client"
 
-import { useEffect, useState, useRef } from "react"
+import { useEffect, useState, useRef, useMemo } from "react"
 import { Play, Search, ChevronDown, SlidersHorizontal, Plus, X } from "lucide-react"
 import { readView, saveView } from "@/lib/browseState"
 import Link from "next/link"
-import { catalog, matches, type Title } from "@/lib/catalog"
+import { ResultCount, SectionSearch } from "@/components/SectionSearch"
+import { catalog, sortedSection, filterSection } from "@/lib/catalog"
 
 interface Category {
   id: string
@@ -21,14 +22,14 @@ export default function LiveTvPage() {
   const [categoriesLoaded, setCategoriesLoaded] = useState(false)
   const [categoryQuery, setCategoryQuery] = useState("")
   const [channelsQuery, setChannelsQuery] = useState("")
-  const [debouncedChannelsQuery, setDebouncedChannelsQuery] = useState("")
   const [sortBy, setSortBy] = useState("name-asc")
   const [showSortDropdown, setShowSortDropdown] = useState(false)
   const [loading, setLoading] = useState(true)
 
   const [showCategories, setShowCategories] = useState(false)
   const gridContainerRef = useRef<HTMLDivElement>(null)
-  const restore = useRef(0)
+  const sidebarRef = useRef<HTMLDivElement>(null)
+  const restore = useRef({ main: 0, sidebar: 0 })
   useEffect(() => {
     let current = true
     const saved = readView("live")
@@ -39,10 +40,9 @@ export default function LiveTvPage() {
       setActiveCategory(result.categoryList.find(c => c.id === saved.category) || null)
       setCategoryQuery(saved.categoryQuery)
       setChannelsQuery(saved.query)
-      setDebouncedChannelsQuery(saved.query)
       setSortBy(saved.sort)
       setPageSize(saved.limit)
-      restore.current = saved.top
+      restore.current = { main: saved.top, sidebar: saved.sidebar }
       setCategoriesLoaded(true)
       setLoading(false)
     }).catch(() => {
@@ -54,7 +54,8 @@ export default function LiveTvPage() {
   useEffect(() => {
     if (!categoriesLoaded) return
     const frame = requestAnimationFrame(() => {
-      if (gridContainerRef.current) gridContainerRef.current.scrollTop = restore.current
+      if (gridContainerRef.current) gridContainerRef.current.scrollTop = restore.current.main
+      if (sidebarRef.current) sidebarRef.current.scrollTop = restore.current.sidebar
     })
     return () => cancelAnimationFrame(frame)
   }, [categoriesLoaded])
@@ -62,8 +63,6 @@ export default function LiveTvPage() {
   useEffect(() => {
     if (!categoriesLoaded) return
     saveView("live", { query: channelsQuery, categoryQuery, category: activeCategory?.id || "", sort: sortBy, limit: pageSize })
-    const timer = setTimeout(() => setDebouncedChannelsQuery(channelsQuery), 180)
-    return () => clearTimeout(timer)
   }, [categoriesLoaded, channelsQuery, categoryQuery, activeCategory, sortBy, pageSize])
 
   const resetPosition = () => {
@@ -71,30 +70,24 @@ export default function LiveTvPage() {
     saveView("live", { top: 0 })
     if (gridContainerRef.current) gridContainerRef.current.scrollTop = 0
   }
+  function rememberResults() {
+    saveView("live", { query: channelsQuery, categoryQuery, category: activeCategory?.id || "", sort: sortBy,
+      top: gridContainerRef.current?.scrollTop || 0, sidebar: sidebarRef.current?.scrollTop || 0, limit: pageSize })
+  }
   const handleSelectCategory = (cat: Category | null) => {
     resetPosition()
     setActiveCategory(cat)
-    setChannelsQuery("")
-    setDebouncedChannelsQuery("")
   }
 
   const totalChannelsCount = index?.all.length ?? 0
-  const category = activeCategory && index ? Array.from(index.categories.values()).find(c => c.id === activeCategory.id) : null
-  const channels: Title[] = category ? Array.from(category.titles) : index?.all || []
+  const channels = useMemo(() => sortedSection(index, activeCategory?.id, sortBy), [index, activeCategory, sortBy])
 
   // Filter categories based on search query
   const filteredCategories = categories.filter(cat =>
     cat.name.toLowerCase().includes(categoryQuery.toLowerCase())
   )
 
-  // Filter and sort channels client-side
-  const processedChannels = channels
-    .filter(item => matches(item, debouncedChannelsQuery))
-    .sort((a, b) => {
-      if (sortBy === "name-asc") return a.name.localeCompare(b.name)
-      if (sortBy === "name-desc") return b.name.localeCompare(a.name)
-      return 0
-    })
+  const processedChannels = useMemo(() => filterSection(channels, channelsQuery), [channels, channelsQuery])
 
   if (loading && channels.length === 0 && categories.length === 0) {
     return (
@@ -151,7 +144,7 @@ export default function LiveTvPage() {
           </div>
         </div>
 
-        <div className="flex-1 overflow-y-auto p-4 space-y-1">
+        <div ref={sidebarRef} className="flex-1 overflow-y-auto p-4 space-y-1">
           <button
             onClick={() => handleSelectCategory(null)}
             className={`w-full text-left px-3 py-2.5 rounded-lg font-medium text-sm transition-all duration-200 flex items-center justify-between ${!activeCategory ? "bg-primary text-white shadow-lg shadow-primary/20" : "text-zinc-400 hover:bg-white/5 hover:text-white"}`}
@@ -232,9 +225,7 @@ export default function LiveTvPage() {
           <div className="flex items-center justify-between w-full md:w-auto">
             <div>
               <h1 className="text-2xl sm:text-3xl font-bold text-white font-outfit">{activeCategory?.name || "All Channels"}</h1>
-              <p className="text-xs text-zinc-400 mt-1">
-                Showing {Math.min(pageSize, processedChannels.length)} of {activeCategory ? activeCategory._count?.channels || 0 : totalChannelsCount} channels
-              </p>
+              <ResultCount limit={pageSize} matches={processedChannels.length} label="channels" query={channelsQuery}/>
             </div>
             {/* Mobile Categories Toggle Button */}
             <button 
@@ -247,22 +238,8 @@ export default function LiveTvPage() {
           </div>
 
           <div className="flex flex-wrap items-center gap-3 w-full md:w-auto">
-            {/* Scoped Search Box */}
-            <div className="relative flex-1 w-full md:min-w-[320px] group">
-              <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none gap-2">
-                <Search className="h-4 w-4 text-zinc-400 group-focus-within:text-primary transition-colors flex-shrink-0" />
-                <span className="text-[10px] uppercase font-bold tracking-wider text-zinc-400 bg-white/5 border border-white/10 px-1.5 py-0.5 rounded max-w-[120px] truncate">
-                  {activeCategory ? activeCategory.name : "All Items"}
-                </span>
-              </div>
-              <input
-                type="text"
-                value={channelsQuery}
-                onChange={(e) => { resetPosition(); setChannelsQuery(e.target.value) }}
-                placeholder="Search in this section..."
-                className="w-full bg-zinc-900/90 border border-white/10 rounded-xl py-2 pl-32 pr-4 text-xs text-white placeholder-zinc-500 focus:outline-none focus:border-primary/80 focus:ring-1 focus:ring-primary/80 transition-all font-medium"
-              />
-            </div>
+            <SectionSearch label="channels" category={activeCategory?.name} value={channelsQuery}
+              change={value => { resetPosition(); setChannelsQuery(value) }}/>
 
             {/* Sorting Dropdown */}
             <div className="relative">
@@ -283,13 +260,13 @@ export default function LiveTvPage() {
                   <div className="fixed inset-0 z-30" onClick={() => setShowSortDropdown(false)} />
                   <div className="absolute right-0 mt-2 w-48 bg-zinc-950/95 border border-white/10 rounded-xl shadow-2xl p-1 z-40 backdrop-blur-xl animate-in fade-in slide-in-from-top-1 duration-100">
                     <button
-                      onClick={() => { setSortBy("name-asc"); setShowSortDropdown(false); }}
+                      onClick={() => { resetPosition(); setSortBy("name-asc"); setShowSortDropdown(false); }}
                       className={`w-full text-left px-3 py-2 text-xs rounded-lg transition-colors hover:bg-white/5 ${sortBy === "name-asc" ? "text-primary font-semibold" : "text-zinc-300"}`}
                     >
                       Name (A-Z)
                     </button>
                     <button
-                      onClick={() => { setSortBy("name-desc"); setShowSortDropdown(false); }}
+                      onClick={() => { resetPosition(); setSortBy("name-desc"); setShowSortDropdown(false); }}
                       className={`w-full text-left px-3 py-2 text-xs rounded-lg transition-colors hover:bg-white/5 ${sortBy === "name-desc" ? "text-primary font-semibold" : "text-zinc-300"}`}
                     >
                       Name (Z-A)
@@ -301,11 +278,7 @@ export default function LiveTvPage() {
           </div>
         </div>
 
-        {channelsQuery !== debouncedChannelsQuery ? (
-          <div className="flex items-center justify-center py-20">
-            <div className="w-8 h-8 border-4 border-primary border-t-transparent rounded-full animate-spin" />
-          </div>
-        ) : processedChannels.length === 0 ? (
+        {processedChannels.length === 0 ? (
           <div className="flex flex-col items-center justify-center py-20 text-center px-12">
             <div className="text-6xl mb-4">📡</div>
             <h2 className="text-2xl font-bold text-white mb-2">No Channels Found</h2>
@@ -320,9 +293,8 @@ export default function LiveTvPage() {
                 href={`/live/${channel.id}`} 
                 key={channel.id} 
                 className="group block title-tile"
-                onClick={() => {
-                  saveView("live", { top: gridContainerRef.current?.scrollTop || 0, limit: pageSize })
-                }}
+                onClick={rememberResults}
+                prefetch={false}
               >
                 <div className="bg-surface border border-white/10 rounded-xl overflow-hidden hover:border-white/30 transition-all hover:scale-[1.02] shadow-lg">
                   <div className="h-32 bg-white/5 flex items-center justify-center relative p-4">
