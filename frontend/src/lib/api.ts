@@ -20,7 +20,8 @@ const fetch = async (input: RequestInfo | URL, init?: RequestInit): Promise<Resp
   if (res.status === 401 && !isAuthRoute) {
     if (typeof window !== 'undefined' && localStorage.getItem('token') && headers.get('Authorization') === 'Bearer ' + localStorage.getItem('token')) {
       const isSubscriptionPage = window.location.pathname === '/subscription';
-      if (!isSubscriptionPage) {
+      // A stale playlist sign-in must not navigate away from an active private call.
+      if (!isSubscriptionPage && window.location.pathname !== '/party') {
         localStorage.removeItem('token');
         localStorage.removeItem('profileId');
         localStorage.removeItem('isDemo');

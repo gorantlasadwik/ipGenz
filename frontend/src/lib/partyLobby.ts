@@ -1,4 +1,5 @@
 import { Party, type PartyView } from './party'
+import type { SendRoutes } from './partyPaths'
 import { decodePacket } from './partySignal'
 
 type Request = { id: string; name: string; invited: boolean; resume?: string; reply?: string }
@@ -148,16 +149,18 @@ export class HostLobby {
         this.current = ''
       } else if (pending?.reply) {
         this.inFlight = true
+        let paths: Promise<void> | undefined
         try {
           const seat = await this.room.accept(pending.reply, pending.resume ? this.seats.get(pending.resume) : undefined)
           if (!pending.resume) this.seats.set(pending.id, seat)
+          paths = this.room.exchangeRoutes(seat, routes => this.send('paths', {id:pending.id, routes}))
         } catch {
           this.cancelPending()
           this.problem = 'The connection failed. Ask your friend to rejoin.'
         } finally {
           this.finish(pending.id)
           this.inFlight = false
-          void this.send('done', {id:pending.id}).catch(() => {})
+          void Promise.resolve(paths).then(() => this.send('done', {id:pending.id})).catch(() => {})
         }
       } else if (!this.current) {
         const restart = waiting.find(r => r.resume && !r.invited)
@@ -204,8 +207,9 @@ async function requestSeat(code: string, name: string, stop: AbortSignal, resume
       if (result.declined) throw Error('The host declined this request.')
       if (result.offer) {
         const packet = await decodePacket(result.offer,'offer')
+        const paths: SendRoutes = routes => exchange('paths',{...fields,routes},stop)
         return {
-          packet, id:ticket.id, cancel,
+          packet, id:ticket.id, cancel, paths,
           answer: (reply:string) => exchange('reply',{...fields,packet:reply},stop),
         }
       }
@@ -218,18 +222,33 @@ async function requestSeat(code: string, name: string, stop: AbortSignal, resume
   }
 }
 
-export async function joinRoom(code: string, name: string, update: (data: PartyView) => void, stop: AbortSignal) {
+export async function joinRoom(code: string, name: string, update: (data: PartyView) => void, stop: AbortSignal, admitted?: (room: Party) => void) {
   const ticket = await requestSeat(code, name, stop)
-  const room = new Party(name, ticket.packet.title, update, ticket.packet)
+  if (stop.aborted) { ticket.cancel(); throw Error('Cancelled') }
+  let confirmed = false
+  const room = new Party(name, ticket.packet.title, view => {
+    if (view.members.some(m => m.id === 'host' && m.connected)) confirmed = true
+    update(view)
+  }, ticket.packet)
   const abort = () => room.close()
   stop.addEventListener('abort',abort,{once:true})
   try {
+    admitted?.(room)
     room.recover = async () => {
       const retry = await requestSeat(code, name, stop, ticket.id)
-      try { await retry.answer(await room.join(retry.packet)) }
+      try {
+        await retry.answer(await room.join(retry.packet))
+        void room.exchangeRoutes('host',retry.paths)
+      }
       catch (error) { retry.cancel(); throw error }
     }
-    await ticket.answer(await room.join(ticket.packet))
+    const answer = await room.join(ticket.packet)
+    try { await ticket.answer(answer) }
+    catch (error) {
+      // The host can acknowledge the handshake before the HTTP response arrives.
+      if (!confirmed || stop.aborted) throw error
+    }
+    void room.exchangeRoutes('host',ticket.paths)
     return room
   } catch (err) {
     room.close()

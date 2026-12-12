@@ -7,8 +7,21 @@ export const cameraLevels = [
 ]
 
 export const cameraConstraints: MediaTrackConstraints = {
-  width: { ideal: 320, max: 320 }, height: { ideal: 180, max: 240 },
-  frameRate: { ideal: 12, max: 12 }, facingMode: 'user',
+  width: { ideal: 320 }, height: { ideal: 180 }, frameRate: { ideal: 12 }, facingMode: { ideal: 'user' },
+}
+
+export async function openCamera(devices: Pick<MediaDevices, 'getUserMedia'>) {
+  let stream: MediaStream
+  try {
+    stream = await devices.getUserMedia({video:cameraConstraints, audio:false})
+  } catch (error) {
+    if (!(error instanceof Error) || !['OverconstrainedError','ConstraintNotSatisfiedError','TypeError'].includes(error.name)) throw error
+    stream = await devices.getUserMedia({video:true, audio:false})
+  }
+  const track = stream.getVideoTracks().find(t => t.readyState === 'live')
+  for (const other of stream.getTracks()) if (other !== track) other.stop()
+  if (!track) throw new Error('Camera returned no video.')
+  return track
 }
 
 export function cameraSize(level: number): MediaTrackConstraints {
@@ -16,8 +29,8 @@ export function cameraSize(level: number): MediaTrackConstraints {
   const width = level === 1 ? 240 : 160
   const height = level === 1 ? 135 : 90
   const fps = level === 1 ? 9 : 6
-  return { width: { ideal: width, max: width }, height: { ideal: height, max: height },
-    frameRate: { ideal: fps, max: fps } }
+  return { width: { ideal: width }, height: { ideal: height },
+    frameRate: { ideal: fps } }
 }
 
 export const voiceConstraints: MediaTrackConstraints = {
@@ -46,7 +59,13 @@ export async function cap(sender: RTCRtpSender, slot: number, level: number, pre
   try {
     const params = sender.getParameters()
     if (!params.encodings?.length) return false
-    const target = budget(slot, level, presenting)
+    const target = { ...budget(slot, level, presenting) }
+    // Constrain the sender even if a camera can only capture larger frames.
+    if (slot === 1 && 'scaleResolutionDownBy' in target) {
+      const size = sender.track?.getSettings?.()
+      const edge = Math.max(size?.width || 0, size?.height || 0)
+      target.scaleResolutionDownBy = Math.max(target.scaleResolutionDownBy, edge / 320)
+    }
     for (const enc of params.encodings) Object.assign(enc, target)
     await sender.setParameters(params)
     return true

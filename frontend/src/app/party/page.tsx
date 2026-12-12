@@ -62,8 +62,18 @@ export default function PrivateParty() {
       update({ ...initial, ended:true, notice:'You left this room.' })
       setBusy(false)
     }
+    const resume = () => {
+      if (document.visibilityState === 'visible') session.current?.party?.resume()
+    }
     window.addEventListener('pagehide', end)
-    return () => { window.removeEventListener('pagehide', end); cleanup() }
+    window.addEventListener('online', resume)
+    document.addEventListener('visibilitychange', resume)
+    return () => {
+      window.removeEventListener('pagehide', end)
+      window.removeEventListener('online', resume)
+      document.removeEventListener('visibilitychange', resume)
+      cleanup()
+    }
   }, [])
 
   function leave() {
@@ -99,7 +109,11 @@ export default function PrivateParty() {
     }
     try {
       if (joining) {
-        const guest = await joinRoom(key, cleanName(name,'Guest'), onView, stop.signal)
+        const guest = await joinRoom(key, cleanName(name,'Guest'), onView, stop.signal, admitted => {
+          current.party = admitted
+          setRoom(admitted)
+          setBusy(false)
+        })
         if (stop.signal.aborted) { guest.close(); return }
         current.party = guest
       } else {
@@ -119,7 +133,7 @@ export default function PrivateParty() {
     }
   }
 
-  const count = view.members.filter(m => m.connected).length + 1
+  const count = view.members.filter(m => m.connected && !m.reconnecting).length + 1
   const host = mode === 'host'
   const waiting = !!room && !room.hosting && !view.members.some(m => m.id === 'host' && m.connected)
 
@@ -133,14 +147,14 @@ export default function PrivateParty() {
       <button onClick={leave}>{host ? 'Back to rooms' : 'Return to join'}</button>
     </div> : busy || waiting ? <section className="party-sheet party-wait">
       <div className="party-kicker">Private room</div>
-      <h2 role="status">{host ? 'Creating your room…' : waiting ? 'Connecting to friends…' : 'Waiting for the host…'}</h2>
-      <p>{view.notice || (host ? 'Getting your six-character code.' : 'Keep this page open. Your camera and microphone are off.')}</p>
+      <h2 role="status">{host ? 'Creating your room…' : waiting ? 'Host approved. Checking the connection…' : 'Waiting for the host…'}</h2>
+      <p>{view.notice || (waiting ? 'Both devices must confirm a direct connection. Keep this page in front.' : host ? 'Getting your six-character code.' : 'Keep this page open. Your camera and microphone are off.')}</p>
       <button onClick={leave}>Cancel</button>
     </section> : !room ? <div className="party-landing">
       <section>
         <div className="party-kicker"><UsersRound size={17}/> You + {maxGuests} friends</div>
         <h1>Movie night.<br/><em>Same couch.</em></h1>
-        <p>Talk face to face while you watch. Share a tab with sound or line up episodes from your device.</p>
+        <p>Talk face to face while you watch. Play a title from your library, share a tab or queue episodes from your device.</p>
         <p className="network-note">Render matches friends temporarily. Cloudflare STUN helps browsers find direct routes across networks. No media relay. Restrictive networks can block calls.</p>
       </section>
       <form className="party-sheet" onSubmit={e => { e.preventDefault(); void enter() }}>
@@ -160,7 +174,7 @@ export default function PrivateParty() {
       </form>
     </div> : <>
       <div className="party-row party-top">
-        <div><h1>{room.title}</h1><small>{count} of {maxGuests + 1} connected · {room.hosting ? 'Hosting' : 'Guest'}</small></div>
+        <div><h1>{room.title}</h1><small>{count === 1 ? (room.hosting ? 'Only you' : 'Reconnecting') : count + ' of ' + (maxGuests + 1) + ' connected'} · {room.hosting ? 'Hosting' : 'Guest'}</small></div>
         {room.hosting && inbox.code && <Code key={inbox.code} code={inbox.code}/>}
         <button className="party-end" onClick={leave}><PhoneOff size={17}/>{room.hosting ? 'End room' : 'Leave'}</button>
       </div>

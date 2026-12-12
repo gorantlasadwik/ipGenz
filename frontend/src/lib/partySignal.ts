@@ -54,7 +54,7 @@ export async function decodePacket(input: string, expected: Packet['type']): Pro
   }
 }
 
-export async function gather(pc: RTCPeerConnection, type: Packet['type'], iceRestart = false) {
+export async function gather(pc: RTCPeerConnection, type: Packet['type'], iceRestart = false, trickle = false) {
   await pc.setLocalDescription(type === 'offer' ? await pc.createOffer({ iceRestart }) : await pc.createAnswer())
   if (pc.iceGatheringState !== 'complete') {
     await new Promise<void>(resolve => {
@@ -64,12 +64,12 @@ export async function gather(pc: RTCPeerConnection, type: Packet['type'], iceRes
         resolve()
       }
       const check = () => { if (pc.iceGatheringState === 'complete' || pc.signalingState === 'closed') finish() }
-      const timeout = setTimeout(finish, 5000)
+      const timeout = setTimeout(finish, trickle ? 650 : 8500)
       pc.addEventListener('icegatheringstatechange', check)
       check()
     })
   }
   const sdp = pc.localDescription?.sdp
-  if (!isSession(sdp) || !sdp.includes('a=candidate:')) throw new Error('No direct connection available. Check local network access and try again.')
+  if (!isSession(sdp) || (!trickle && !sdp.includes('a=candidate:'))) throw new Error('No direct connection available. Check local network access and try again.')
   return sdp
 }

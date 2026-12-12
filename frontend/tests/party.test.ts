@@ -1,7 +1,10 @@
 import { test } from 'node:test'
 import { strict as assert } from 'node:assert'
 import { encodePacket, decodePacket, isSession, type Packet } from '../src/lib/partySignal'
-import { adjust, budget, cameraSize, cap, Monitor } from '../src/lib/partyQuality'
+import { adjust, budget, cameraSize, cap, Monitor, openCamera } from '../src/lib/partyQuality'
+import { DirectRoutes } from '../src/lib/partyPaths'
+import { queueForSource } from '../src/lib/partyLibrary'
+import type { CatalogItem } from '../src/lib/playlists'
 import { joinRoom, roomCode } from '../src/lib/partyLobby'
 
 test('room codes accept links and readable separators, excluding ambiguous characters', () => {
@@ -51,7 +54,7 @@ test('camera yields bandwidth to the movie and keeps speech distinct', () => {
   assert.equal(budget(1, 0, false).maxBitrate, 128000)
   assert.equal(budget(1, 0, true).maxBitrate, 78000)
   assert.equal(budget(1, 2, true).maxBitrate, 42000)
-  assert.deepEqual(cameraSize(2).frameRate, { ideal: 6, max: 6 })
+  assert.deepEqual(cameraSize(2).frameRate, { ideal: 6 })
   for (const level of [0,1,2]) {
     assert.ok(budget(2, level, true).maxBitrate > 10 * budget(1, level, true).maxBitrate)
     assert.equal(budget(0, level, true).maxBitrate, 28000)
@@ -88,4 +91,50 @@ test('unsupported sender parameters fall back to a simple bitrate cap', async ()
   } as unknown as RTCRtpSender
   assert.equal(await cap(sender, 1, 1, false), true)
   assert.deepEqual(attempts, [{maxBitrate:78000, maxFramerate:9, scaleResolutionDownBy:1.5},{maxBitrate:78000}])
+})
+
+test('camera requests the front camera without rejecting higher resolution devices', async () => {
+  const track = { readyState:'live' } as MediaStreamTrack
+  const stream = {getVideoTracks:()=>[track], getTracks:()=>[track]} as MediaStream
+  const constraints: (MediaStreamConstraints | undefined)[] = []
+  const opened = await openCamera({getUserMedia: async options => {
+    constraints.push(options)
+    if (constraints.length === 1) throw new DOMException('unsupported','OverconstrainedError')
+    return stream
+  }})
+  assert.equal(opened,track)
+  assert.deepEqual((constraints[0]?.video as MediaTrackConstraints).width,{ideal:320})
+  assert.equal(constraints[1]?.video,true)
+  let tries = 0
+  await assert.rejects(openCamera({getUserMedia: async () => {
+    tries++
+    throw new DOMException('disabled','NotAllowedError')
+  }}))
+  assert.equal(tries,1)
+})
+
+test('a late network route is delivered after the initial session description', async () => {
+  const candidate = 'candidate:1 1 udp 100 192.0.2.1 44000 typ srflx'
+  let added = ''
+  const pc = {
+    signalingState:'stable', localDescription:{sdp:'v=0\r\nm=audio 9\r\na='+candidate+'\r\n'},
+    addEventListener:()=>{}, addIceCandidate:async (route:RTCIceCandidateInit) => { added=route.candidate! },
+  } as unknown as RTCPeerConnection
+  await new DirectRoutes(pc).exchange(async routes => {
+    assert.equal(JSON.parse(routes)[0].candidate,candidate)
+    return {routes:[{candidate,sdpMLineIndex:0}]}
+  }, () => !!added)
+  assert.equal(added,candidate)
+})
+
+test('the party library orders episodes across seasons without publishing playlist metadata', () => {
+  const episode = (num:number) => ({id:String(num),episodeNumber:num,title:'Episode '+num,streamUrl:'https://example.org/'+num})
+  const show = {name:'Sample',seasons:[
+    { seasonNumber:2,episodes:[episode(3)] },
+    { seasonNumber:1,episodes:[episode(2),episode(1)] },
+  ]} as CatalogItem
+  const items = queueForSource('series',show)
+  assert.deepEqual(items.map(item=>item.source),[1,2,3].map(n=>episode(n).streamUrl))
+  assert.equal(queueForSource('live',{...show,streamUrl:'https://example.org/live.m3u8'})[0].live,true)
+  assert.throws(()=>queueForSource('movies',show))
 })

@@ -96,3 +96,41 @@
   .party-empty { padding:18px }
   .party-empty p { font-size:14px }
 }
+
+.party-controls { display:flex; flex-wrap:wrap; align-items:center; gap:12px; margin-bottom:14px }
+.party-controls .party-tools { flex:1 1 360px; margin:0 }
+.party-self { width:clamp(155px,17vw,220px); margin-inline:auto; background:#141419; border:1px solid var(--line) }
+.party-self video { transform:scaleX(-1) }
+.party-self small { position:absolute; bottom:6px; right:8px; margin:0; padding:2px 7px; border-radius:8px; color:white; background:#000a; pointer-events:none }
+.party-face button.party-unmute { inset:auto auto 8px 8px; border-radius:10px; padding:6px; font-size:12px }
+@media (max-width:600px) {
+  .party-self { width:min(100%,240px) }
+  .party-stage:has(video) { min-height:0 }
+}
+
+.party-picker {
+  position:fixed; inset:0; margin:auto; padding:clamp(16px,3vw,26px);
+  width:min(92vw,620px); height:fit-content; max-height:90dvh; overflow-y:auto;
+  background:#17171e; color:#fff; overscroll-behavior:contain
+}
+.party-picker::backdrop { background:#040407c9; backdrop-filter:blur(6px) }
+.party-picker h2 { font-size:clamp(21px,3vw,28px); flex:1 }
+.party-picker p { font-size:14px; margin-bottom:16px }
+.party-picker .party-tabs { margin-bottom:12px }
+.party-picker .party-tabs button { padding:10px 6px }
+.party-filters { gap:10px }
+.party-filters div { display:flex; align-items:center; border-radius:12px; background:#0d0d12; border:1px solid var(--line); padding-left:12px; flex:1 1 180px }
+.party-filters input { border:0; margin:0; font-size:16px }
+.party-filters select { min-width:0; max-width:100%; background:#0d0d12; padding:13px; border-radius:12px; border:1px solid var(--line); flex:1 1 135px }
+.party-source-mode { margin:10px 0 }
+.party-source-mode small { margin:0 }
+.party-source-mode a { font-size:13px; text-decoration:underline }
+.party-source-mode button { padding:6px 10px; font-size:12px }
+.party-results { display:grid; gap:6px; min-height:3rem; max-height:45dvh; overflow:auto; overscroll-behavior:contain; padding:4px }
+.party-results button { text-align:left; justify-content:flex-start; padding:12px }
+.party-results svg { color:#fb7185; flex-shrink:0 }
+.party-results span { flex:1; min-width:0; overflow-wrap:anywhere }
+.party-results small { margin:3px 0 0; font-weight:400 }
+.party-stage .party-start { position:relative; z-index:1; background:#26262f }
+.party-tools .party-library { grid-column:1/-1 }
+.party-queue strong { overflow-wrap:anywhere }
