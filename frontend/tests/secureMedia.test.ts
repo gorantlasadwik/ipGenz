@@ -1,6 +1,8 @@
 import { test } from 'node:test'
 import { strict as assert } from 'node:assert'
 import { playlistSources, streamAddress } from '../src/portable/sources'
+import { findPublicFeed, publicChannels, publicFeed, publicHttpStream, publicHttpsStream, publicPlayerLink,
+  rememberPlayer, secureChannel, secureFeed, securePlayerLink, takePlayerReturn } from '../src/lib/httpPlayer'
 import { resourceName } from '../src/portable/resources'
 import { originalHttpUrl, directoryAlternatives, tryDirectHttp, findSecureMedia, httpsCandidates, isHls, nativeHls, preferNativeHls, publicPlaylist } from '../src/lib/secureMedia'
 
@@ -31,6 +33,83 @@ test('offline handoff only contains one public channel', () => {
   for (const suffix of ['?token=hidden', '#fragment', '\nhttp://other.example.org/']) {
     assert.equal(publicPlaylist(address + suffix, true), undefined)
   }
+})
+
+test('HTTP player is opt-in and passes only a public channel identifier', () => {
+  const site = 'http://player.example.org/'
+  const one = publicChannels[0]
+  assert.equal(publicPlayerLink(undefined, one.url), undefined)
+  for (const invalid of ['//example.org', 'https://example.org', 'http://a:b@example.org', site + '?to=evil', site + 'subpath', site + '#abc']) {
+    assert.equal(publicPlayerLink(invalid, one.url), undefined)
+  }
+  assert.equal(publicPlayerLink(site, one.url), site + '#' + one.feed)
+  assert.equal(publicPlayerLink(site, address, 'iptv-org:MyTV.in@HD'), site + '#MyTV.in@HD')
+  assert.equal(publicPlayerLink(site, address, 'private-123'), site)
+  assert.equal(publicPlayerLink(site, address + '?token=private', 'iptv-org:MyTV.in@HD'), site)
+  assert.equal(publicPlayerLink(site, 'http://example.org/live/name/password/42.ts'), site)
+  for (const invalid of ['http://example.org/', 'a.in@SD?secret', 'abc.in@HD#abc', 'a.in@SD\n', '//bad.com']) {
+    assert.equal(publicFeed(invalid), '')
+  }
+})
+
+test('public directory resolves IDs from the original feed and rejects common credential links', () => {
+  const [channel] = playlistSources('#EXTM3U\n#EXTINF:-1 tvg-id="News.in@SD",News\n' + address)
+  assert.equal(channel.feed, 'News.in@SD')
+  assert.equal(publicHttpStream(channel.url)?.href, address)
+  for (const invalid of ['http://example.org/player_api.php', 'http://user:pass@example.org/', 'http://example.org/live/user/pass/stream.ts',
+    'http://example.org/series/u/p/1.mkv', address + '?access_token=abc', address + '#secret', 'http://127.0.0.1/live', secure]) {
+    assert.equal(publicHttpStream(invalid), undefined)
+  }
+})
+
+test('returning uses an allowlisted HTTPS section once, without storing provider or account data', () => {
+  const saved = Object.getOwnPropertyDescriptor(globalThis, 'sessionStorage')
+  const data = new Map<string, string>()
+  Object.defineProperty(globalThis, 'sessionStorage', { configurable: true, value: {
+    setItem: (key: string, value: string) => data.set(key, value),
+    getItem: (key: string) => data.get(key) || null,
+    removeItem: (key: string) => data.delete(key),
+  } })
+  try {
+    for (const path of ['/live', '/movies', '/series', '/player']) {
+      rememberPlayer(path + '/private-id', 'News.in@SD')
+      assert.equal([...data.values()].join('').includes('private-id'), false)
+      assert.deepEqual(takePlayerReturn(), { path, feed: 'News.in@SD' })
+      assert.deepEqual(takePlayerReturn(), { path: '/player', feed: '' })
+    }
+    rememberPlayer('//other.example.org/', 'http://host.example/?secret')
+    assert.deepEqual(takePlayerReturn(), { path: '/player', feed: '' })
+    Object.defineProperty(globalThis, 'sessionStorage', { configurable: true, get() { throw new Error() } })
+    rememberPlayer('/live', 'News.in@SD')
+    assert.deepEqual(takePlayerReturn(), { path: '/player', feed: '' })
+  } finally {
+    if (saved) Object.defineProperty(globalThis, 'sessionStorage', saved)
+    else Reflect.deleteProperty(globalThis, 'sessionStorage')
+  }
+})
+
+test('secure return only resolves a public HTTPS source from the fixed directory', async t => {
+  const signal = new AbortController().signal
+  const request = t.mock.method(globalThis, 'fetch', async (url: string, options: RequestInit) => {
+    assert.equal(url, 'https://iptv-org.github.io/iptv/index.m3u')
+    assert.equal(options.credentials, 'omit')
+    assert.equal(options.redirect, 'error')
+    return new Response('#EXTM3U\n' + [address, 'https://192.168.1.22/live', secure + '?secret', secure]
+      .map(link => '#EXTINF:-1 tvg-id="News.in@SD",News\n' + link).join('\n'))
+  })
+  assert.equal(securePlayerLink('//other.example.org'), 'https://ip-genz.vercel.app/player#return')
+  assert.equal(secureFeed('#watch=https://other.example.org'), '')
+  assert.equal(secureFeed('#return'), '')
+  assert.equal(publicHttpsStream('https://user:pass@example.org'), undefined)
+  assert.equal(await secureChannel('https://example.org', signal), undefined)
+  assert.equal(await findPublicFeed(secure + '?secret', signal), '')
+  assert.equal(request.mock.callCount(), 0)
+  const id = await findPublicFeed(secure, signal)
+  assert.equal(id, 'News.in@SD')
+  const href = securePlayerLink(id)
+  assert.equal(href, 'https://ip-genz.vercel.app/player#watch=News.in@SD')
+  assert.equal((await secureChannel(secureFeed(new URL(href).hash), signal))?.url, secure)
+  assert.equal(await findPublicFeed(address, signal), id)
 })
 
 test('native playback depends on reported HLS and presentation capabilities', () => {

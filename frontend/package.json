@@ -6,6 +6,7 @@
     "dev": "npm run build:portable && next dev",
     "build": "npm run build:portable && next build",
     "build:portable": "node scripts/build-portable.mjs",
+    "build:http": "node scripts/build-portable.mjs --http",
     "start": "next start",
     "lint": "eslint",
     "test:player": "tsc --target ES2020 --module commonjs --skipLibCheck --strict --outDir .next/queue-tests tests/subtitleFile.test.ts tests/secureMedia.test.ts tests/liveQueue.test.ts tests/provider-failure.test.ts && node --test .next/queue-tests/tests/subtitleFile.test.js .next/queue-tests/tests/secureMedia.test.js .next/queue-tests/tests/liveQueue.test.js .next/queue-tests/tests/provider-failure.test.js tests/redirects.test.mjs tests/mediaConversion.test.mjs",

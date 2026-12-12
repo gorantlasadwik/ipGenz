@@ -3,7 +3,9 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Download, MonitorPlay, RotateCw } from 'lucide-react'
 import { LiveEngine } from './LiveEngine'
+import { PlayerSwitch } from './PlayerSwitch'
 import { providerFailure } from '@/lib/provider-failure'
+import { publicPlayerLink } from '@/lib/httpPlayer'
 import { checkDirectoryStream, findDirectoryAlternatives, findSecureMedia, httpsCandidates, isHls, nativeHls, originalHttpUrl, publicPlaylist, tryDirectHttp } from '@/lib/secureMedia'
 
 const extension = 'chrome-extension://llgghfochmkhcgkmmpnmkbmpbmmbneck'
@@ -117,11 +119,13 @@ export function LocalMedia({ source, children, onClose, feed }: Props) {
 
 // Keep the portable file independent of the user's account and stream URL.
 // Only an unsigned public directory entry can be saved as a playlist.
-function HttpChoice({ source, directory, onClose, check }: {
-  source: string; directory: boolean; onClose?: () => void; check: (direct: boolean) => void
+function HttpChoice({ source, feed, onClose, check }: {
+  source: string; feed: string; onClose?: () => void; check: (direct: boolean) => void
 }) {
   const url = originalHttpUrl(source)
-  const playlist = publicPlaylist(source, directory)
+  const playlist = publicPlaylist(source, feed.startsWith('iptv-org:'))
+  const web = publicPlayerLink(process.env.NEXT_PUBLIC_HTTP_PLAYER_ORIGIN, source, feed)
+  const [ask, setAsk] = useState(!!web && !!url)
   const button = "inline-flex items-center justify-center gap-2 rounded-xl bg-primary px-5 py-3 text-sm font-bold hover:brightness-110"
   return (
     <div className="relative flex h-full w-full items-center justify-center bg-zinc-950 text-white">
@@ -131,17 +135,26 @@ function HttpChoice({ source, directory, onClose, check }: {
           <p className="mb-2 truncate text-xs font-semibold text-zinc-400">{url.host}</p>
           <h2 className="mb-2 text-lg font-semibold sm:text-2xl">Play HTTP with ipGenz</h2>
           <p className="mb-4 text-sm leading-5 text-zinc-300">
-            Most browsers block HTTP on this HTTPS page. Open the saved ipGenz HTML file in desktop Chrome, then {playlist ? 'choose Open file and select the channel M3U.' : 'paste a public stream link or open a playlist.'}
+            {web ? (web.includes('#') ? 'Continue in this tab with the public HTTP player. Only the public channel ID goes with you.' :
+              'Open the public HTTP player in this tab. For privacy, this stream address stays here. Choose a public channel there.') :
+              'Most browsers block HTTP on this HTTPS page. You can check for a secure source or use the portable player.'}
           </p>
-          <p className="mb-3 text-xs leading-5 text-amber-200">HTTP exposes your stream and any credentials to the network. Use trusted public streams.</p>
-          <div className="flex flex-wrap justify-center gap-2">
-            <a download="ipgenz-player.html" href="/ipgenz-player.html" className={button}>
-              <Download size={16} />Download ipGenz player
-            </a>
-            {playlist && <a className="rounded-xl bg-white/10 px-4 py-3 text-sm font-semibold hover:bg-white/20"
-              download="ipgenz-channel.m3u" href={'data:audio/x-mpegurl;charset=utf-8,' + encodeURIComponent(playlist)}>Save channel M3U</a>}
-          </div>
-          <p className="mt-3 text-xs text-zinc-400">About 25 MB · No installation · Requires browser and provider support</p>
+          <p className="mb-3 text-xs leading-5 text-amber-200">HTTP traffic can be read or changed on the network. Use public streams only.</p>
+          {web && <button type="button" onClick={() => setAsk(true)} className={button}>
+            <MonitorPlay size={17} />Open HTTP player
+          </button>}
+          {web && ask && <PlayerSwitch destination={web} source={source} onStay={() => setAsk(false)} />}
+          <details className="mt-3">
+            <summary className="cursor-pointer text-sm text-zinc-300">Portable player options</summary>
+            <div className="mt-3 flex flex-wrap justify-center gap-2">
+              <a download="ipgenz-player.html" href="/ipgenz-player.html" className={button}>
+                <Download size={16} />Download ipGenz player
+              </a>
+              {playlist && <a className="rounded-xl bg-white/10 px-4 py-3 text-sm font-semibold hover:bg-white/20"
+                download="ipgenz-channel.m3u" href={'data:audio/x-mpegurl;charset=utf-8,' + encodeURIComponent(playlist)}>Save channel M3U</a>}
+            </div>
+            <p className="mt-3 text-xs text-zinc-400">About 25 MB · No installation · Requires browser and provider support</p>
+          </details>
           <div className="mt-2 flex flex-wrap justify-center gap-2">
             <button className="p-2 text-xs text-zinc-300 underline underline-offset-4" onClick={() => check(true)}>Try direct HTTP here</button>
             <button className="rounded-xl bg-white/10 px-4 py-3 text-sm font-semibold hover:bg-white/20"
@@ -208,7 +221,7 @@ function HttpMedia({ source, children, feed = '', onClose }: Props) {
     return () => clearTimeout(timer)
   }, [canTryDevice, upgrade])
 
-  if (!attempt) return <HttpChoice source={source} directory={directory} check={retry} onClose={onClose} />
+  if (!attempt) return <HttpChoice source={source} feed={feed} check={retry} onClose={onClose} />
 
   if (playable && alternatives.includes(playable)) {
     return <div className="flex h-full w-full flex-col bg-black">

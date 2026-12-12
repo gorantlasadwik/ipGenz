@@ -68,7 +68,8 @@ export function useLive(source: string, recording = false, file?: File) {
     let softwareVideo = software
     let stalls = 0
     let jumps = 0
-    const showStats = location.protocol === 'file:' || new URLSearchParams(location.search).get('stats') === '1'
+    const showStats = location.protocol === 'file:' || document.documentElement.hasAttribute('data-http-player') ||
+      new URLSearchParams(location.search).get('stats') === '1'
     let retry: ReturnType<typeof setTimeout>
     let release = () => {}
 

@@ -27,6 +27,10 @@ form { flex-wrap: wrap; }
 .action, form input, form select, aside label { padding: 11px 14px; border: 1px solid #ffffff17; border-radius: 10px; font-size: 14px; min-height: 44px; background: #18181b; }
 form input { min-width: 135px; flex: 1; }
 .action { justify-content: center; font-weight: 600; }
+.protocols { display: flex; gap: 6px; margin-top: 14px; }
+.protocols button { flex: 1; }
+.protocols button[aria-pressed=true] { border-color: #ff3346; }
+.warning { margin-top: 18px; color: #f7cf8d; font-size: 13px; }
 .action:hover, .action[aria-pressed=true], .channels button:hover { background: #313137; }
 .primary { background: #e50914; padding-inline: 23px; }
 .primary:hover { background: #ff1d2b; }

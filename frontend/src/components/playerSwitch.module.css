@@ -1,0 +1,41 @@
+.dialog {
+  width: min(440px, calc(100vw - 32px));
+  max-height: 90dvh;
+  margin: auto;
+  padding: clamp(18px, 5vw, 26px);
+  border: 1px solid #ffffff24;
+  border-radius: 20px;
+  background: #121215;
+  box-shadow: 0 24px 80px #0009;
+  color: #fafafa;
+  text-align: left;
+  font: 15px/1.5 system-ui, sans-serif;
+}
+.dialog::backdrop { background: #000b; }
+.site { display: flex; gap: 7px; align-items: center; color: #d4d4d8; font-size: 13px; overflow-wrap: anywhere; }
+.dialog h2 { font-size: 22px; letter-spacing: -.6px; line-height: 1.25; font-weight: 700; margin: 14px 0 10px; }
+.copy { font-size: 14px; color: #c3c3cd; }
+.copy p { margin: 0; }
+.copy .warning { color: #f5d291; margin-top: 12px; font-size: 13px; }
+.actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 22px; }
+.actions button, .actions a {
+  flex: 1 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 10px 16px;
+  border: 0;
+  border-radius: 10px;
+  color: white;
+  font-size: 14px;
+  font-weight: 650;
+  cursor: pointer;
+  background: #303037;
+  text-decoration: none;
+}
+.actions a { background: #d50814; }
+.actions :focus-visible { outline: 2px solid white; outline-offset: 3px; }
+.actions :hover { filter: brightness(1.15); }
+.actions button:disabled { cursor: wait; opacity: .65; }

@@ -1,12 +1,13 @@
 import { build } from 'esbuild'
 import { createHash } from 'node:crypto'
-import { readFileSync, readdirSync, writeFileSync } from 'node:fs'
+import { cpSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { basename, dirname, join, resolve } from 'node:path'
 import { gzipSync } from 'node:zlib'
 
 const require = createRequire(import.meta.url)
 const libmedia = dirname(require.resolve('@cbingb666/libmedia'))
+const hosted = process.argv.includes('--http')
 const result = await build({
   entryPoints: ['src/portable/index.tsx'], outfile: 'player.js', write: false,
   bundle: true, minify: true, target: 'es2020', format: 'iife', jsx: 'automatic',
@@ -15,7 +16,7 @@ const result = await build({
   plugins: [{
     name: 'css-modules',
     setup(ctx) {
-      ctx.onResolve({ filter: /\/playerResources$/ }, () => ({ path: resolve('src/portable/resources.ts') }))
+      if (!hosted) ctx.onResolve({ filter: /\/playerResources$/ }, () => ({ path: resolve('src/portable/resources.ts') }))
       ctx.onLoad({ filter: /\.module\.css$/ }, ({ path, suffix }) => suffix
         ? { contents: readFileSync(path), loader: 'local-css' }
         : { contents: 'import * as styles from "./' + basename(path) + '?classes";export default styles', loader: 'js' })
@@ -39,14 +40,27 @@ const playerPath = require.resolve('@cbingb666/libmedia')
 const player = readFileSync(playerPath, 'utf8')
 const capability = 'audioWorklet:p,videoDecoder:'
 if (player.split(capability).length !== 2) throw Error('Review portable libmedia audio support after update')
-pack('player', playerPath, player.replace(capability, 'audioWorklet:false,videoDecoder:'))
-pack('core', require.resolve('@ffmpeg/core'))
-pack('ffmpeg', require.resolve('@ffmpeg/core/wasm'))
-pack('worker', 'public/ffmpeg/player-worker.js')
-for (const group of ['decode', 'resample', 'stretchpitch']) {
-  const dir = join(libmedia, 'wasm', group)
-  for (const file of readdirSync(dir).sort()) {
-    if (/^[a-z0-9]+\.wasm$/.test(file)) pack(basename(file, '.wasm'), join(dir, file))
+const adaptedPlayer = player.replace(capability, 'audioWorklet:false,videoDecoder:')
+const output = 'out/http'
+if (hosted) {
+  // Only static player assets. Load codecs on demand, without the account app.
+  mkdirSync(join(output, 'libmedia'), { recursive: true })
+  mkdirSync(join(output, 'ffmpeg'), { recursive: true })
+  writeFileSync(join(output, 'libmedia/avplayer.js'), adaptedPlayer)
+  cpSync(join(libmedia, 'wasm'), join(output, 'libmedia/wasm'), { recursive: true })
+  cpSync(require.resolve('@ffmpeg/core'), join(output, 'ffmpeg/ffmpeg-core.js'))
+  cpSync(require.resolve('@ffmpeg/core/wasm'), join(output, 'ffmpeg/ffmpeg-core.wasm'))
+  cpSync('public/ffmpeg/player-worker.js', join(output, 'ffmpeg/player-worker.js'))
+} else {
+  pack('player', playerPath, adaptedPlayer)
+  pack('core', require.resolve('@ffmpeg/core'))
+  pack('ffmpeg', require.resolve('@ffmpeg/core/wasm'))
+  pack('worker', 'public/ffmpeg/player-worker.js')
+  for (const group of ['decode', 'resample', 'stretchpitch']) {
+    const dir = join(libmedia, 'wasm', group)
+    for (const file of readdirSync(dir).sort()) {
+      if (/^[a-z0-9]+\.wasm$/.test(file)) pack(basename(file, '.wasm'), join(dir, file))
+    }
   }
 }
 const notices = [
@@ -55,11 +69,11 @@ const notices = [
   ...['fflate', 'lucide-react', 'react', 'react-dom', 'scheduler', 'hls.js'].map(p => 'node_modules/' + p + '/LICENSE'),
 ].map(path => basename(dirname(path)) + '\n' + readFileSync(path, 'utf8')).join('\n\n')
 const html = `<!doctype html>
-<html lang="en"><head><meta charset="utf-8">
+<html lang="en"${hosted ? ' data-http-player' : ''}><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; base-uri 'none'; form-action 'none'; script-src 'sha256-${hash}' 'wasm-unsafe-eval' blob:; worker-src blob:; style-src 'unsafe-inline'; connect-src http: https: blob: data:; media-src blob: http: https:; img-src data: blob:">
-<title>ipGenz · Portable player</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; base-uri 'none'; form-action 'none'; script-src 'sha256-${hash}' 'wasm-unsafe-eval' ${hosted ? "'self'" : ''} blob:; worker-src ${hosted ? "'self'" : ''} blob:; style-src 'unsafe-inline'; connect-src http: https: blob: data:; media-src blob: http: https:; img-src data: blob:">
+<title>ipGenz · ${hosted ? 'Public HTTP' : 'Portable'} player</title>
 <style>${css}</style></head>
 <body><div id="app">Loading ipGenz…</div>
 <details class="credits"><summary>Software credits and licenses</summary>
@@ -67,5 +81,6 @@ const html = `<!doctype html>
 <pre>${notices.replaceAll('&', '&amp;').replaceAll('<', '&lt;')}</pre></details>
 ${assets.join('\n')}
 <script>${js}</script></body></html>`
-writeFileSync('public/ipgenz-player.html', html)
-console.log('Portable ipGenz player built, ' + (Buffer.byteLength(html) / 1048576).toFixed(1) + ' MiB')
+const page = hosted ? join(output, 'index.html') : 'public/ipgenz-player.html'
+writeFileSync(page, html)
+console.log(page + ' built, ' + (Buffer.byteLength(html) / 1048576).toFixed(1) + ' MiB')

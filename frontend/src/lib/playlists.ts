@@ -5,6 +5,7 @@ export interface CatalogItem {
   name: string
   category: { id: string; name: string }
   providerId: string
+  feed?: string
   provider: { providerName: string }
   poster?: string
   logo?: string
@@ -90,6 +91,7 @@ export function parsePlaylist(text: string, id: string, name: string) {
         (!/\/live\//i.test(url.pathname) && (/\.(mp4|mkv|avi|mov|m4v|webm|wmv)$/i.test(url.pathname) || /\b(movies?|vod|films?)\b/i.test(group)))) {
       items.movies.push({ ...entry, poster: logo, streamUrl: url.href })
     } else {
+      if (fields.get('tvg-id')) entry.feed = fields.get('tvg-id')
       items.live.push({ ...entry, logo, streamUrl: url.href })
     }
   }

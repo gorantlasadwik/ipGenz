@@ -1,7 +1,7 @@
 import { parsePlaylist } from '../lib/playlists'
 import { originalHttpUrl } from '../lib/secureMedia'
 
-export type Source = { title: string; url: string; recording: boolean; file?: File }
+export type Source = { title: string; url: string; recording: boolean; file?: File; feed?: string }
 
 export function streamAddress(input: string) {
   const value = input.trim()
@@ -17,11 +17,11 @@ export function streamAddress(input: string) {
 export function playlistSources(text: string) {
   const list = parsePlaylist(text, 'portable', 'Local file')
   const sources: Source[] = []
-  function add(title: string, input: string | undefined, recording: boolean) {
+  function add(title: string, input: string | undefined, recording: boolean, feed?: string) {
     const url = input && streamAddress(input)
-    if (url) sources.push({ title, url: url.href, recording })
+    if (url) sources.push({ title, url: url.href, recording, ...(feed && { feed }) })
   }
-  for (const channel of list.live) add(channel.name, channel.streamUrl, false)
+  for (const channel of list.live) add(channel.name, channel.streamUrl, false, channel.feed)
   for (const movie of list.movies) add(movie.name, movie.streamUrl, true)
   for (const series of list.series) {
     for (const season of series.seasons || []) {

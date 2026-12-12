@@ -8,6 +8,20 @@ Live HLS uses the native browser player on compatible WebKit devices. The advanc
 
 ## HTTP sources
 
+### Same-tab public HTTP player
+
+The public player runs as a separate, static HTTP website. Only the page and decoder assets come from the static host. The browser reads the media directly from the provider. Keep sign-in, account data and saved playlists on the HTTPS site. An attacker on the network can read or modify an HTTP page, including the player and its links.
+
+1. In `frontend`, run `npm ci` and `npm run build:http`. Publish only `out/http` at the root of a dedicated host that permits plain HTTP. Keep it on a separate domain from any account cookies. Serve JavaScript as `text/javascript` and WASM as `application/wasm`.
+2. Verify the public URL stays on HTTP, then test a channel in a fresh browser session. Some hosts enforce HTTPS and some browsers automatically upgrade or warn before opening HTTP. Provider CORS restrictions and codec support still apply.
+3. Set `NEXT_PUBLIC_HTTP_PLAYER_ORIGIN` to the confirmed HTTP origin in the HTTPS frontend's build environment and rebuild the frontend. Leaving this variable unset disables outbound links. Republish the static build separately after player changes.
+
+Opening HTTP on Vercel asks before switching to the public player. Selecting an HTTPS entry in the public player or pressing **Back to ipGenz** asks before switching back. **Stay here** cancels. Both sites use same-tab navigation with no referrer. A recognized public channel passes only its IPTV-org feed ID in the fragment. The destination resolves that ID from its own presets or the public directory. Unrecognized addresses stay on the original page and open the other player's selection screen. Never paste credentials or private links into the unencrypted page.
+
+The login and profile remain in storage on the HTTPS origin. Before leaving, the HTTPS player saves just the catalog section and any public feed ID in that tab's session storage. On return, it consumes that record once. Catalog pages can restore their existing filters and scroll position. The device player offers to reopen the original public channel. Selecting a new HTTPS feed takes precedence. If storage is unavailable or the tab changes, the device player is the fallback. The HTTP page never needs an account token or a return URL.
+
+### Portable player
+
 [Download the portable ipGenz player](https://ip-genz.vercel.app/ipgenz-player.html) once and open the saved HTML file in desktop Chrome. It contains the same LiveEngine, ordered HLS reader, software decoders and FFmpeg worker. The browser reads video directly from the provider. No media relay, local server, extension or settings change is needed for compatible streams.
 
 - Choose Malappuram Cable Vision or Malabar Channel Live to try a public HTTP stream. Switching channels keeps the player in the same tab.
