@@ -14,7 +14,7 @@ const ratios = ['Fit', 'Zoom', 'Stretch', '16:9', '4:3'] as const
 const titles = { settings: 'Playback', audio: 'Audio', quality: 'Quality', captions: 'Captions', frame: 'Picture size' }
 type Menu = keyof typeof titles
 
-type PlayerProps = { source: string; channelName: string; recording?: boolean; file?: File }
+type PlayerProps = { source: string; channelName: string; recording?: boolean; file?: File; preferBrowserHls?: boolean }
 
 export function LiveEngine(props: PlayerProps) {
   return <Playback key={props.source} {...props} />
@@ -25,7 +25,10 @@ function Playback(props: PlayerProps) {
     if (typeof document === 'undefined') return { advanced: false, preferDevice: false }
     const advanced = typeof WebAssembly !== 'undefined' && typeof Worker !== 'undefined' &&
       typeof BigInt !== 'undefined' && typeof ResizeObserver !== 'undefined'
-    const preferDevice = !props.recording && isHls(props.source) && preferNativeHls(document.createElement('video'))
+    // Public HTTPS handoffs can use separate audio renditions and ad breaks
+    // outside the ordered TS queue. Prefer native HLS or HLS.js for those.
+    const preferDevice = !props.recording && isHls(props.source) &&
+      (props.preferBrowserHls === true || preferNativeHls(document.createElement('video')))
     return { advanced, preferDevice }
   })
   const [device, setDevice] = useState(!capabilities.advanced || capabilities.preferDevice)
@@ -48,12 +51,16 @@ function DevicePlayer({ source, channelName, onAdvanced }: PlayerProps & { onAdv
     let destroy = () => {}
     const fail = () => { if (!closed) setFailed(true) }
     video.addEventListener('error', fail)
-    if (!isHls(source) || nativeHls(video)) {
+    if (!isHls(source) || preferNativeHls(video)) {
       video.src = source
     } else {
       void import('hls.js').then(({ default: Hls }) => {
         if (closed) return
-        if (!Hls.isSupported()) return fail()
+        if (!Hls.isSupported()) {
+          if (nativeHls(video)) video.src = source
+          else fail()
+          return
+        }
         const hls = new Hls({ lowLatencyMode: false, maxLiveSyncPlaybackRate: 1, backBufferLength: 30 })
         destroy = () => hls.destroy()
         hls.on(Hls.Events.ERROR, (_, event) => { if (event.fatal) fail() })
@@ -291,7 +298,8 @@ function AdvancedPlayer({ source, channelName, recording = false, onDevice, onCo
             </button>}
             {status === 'error' && <button onClick={onDevice}>Try browser player</button>}
           </> : <><span className={styles.spinner} />
-            {status === 'buffering' ? 'Buffering' : status === 'reconnecting' ? 'Reconnecting' : 'Tuning in'}</>}
+            {status === 'buffering' ? 'Buffering' : status === 'reconnecting' ? 'Reconnecting' : 'Tuning in'}
+            {status === 'reconnecting' && <button onClick={onDevice}>Try browser player</button>}</>}
         </div>
       )}
       {live.stats && <div className={styles.stats} aria-label="Playback statistics">{live.stats}</div>}

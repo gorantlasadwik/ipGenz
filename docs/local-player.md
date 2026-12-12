@@ -77,6 +77,8 @@ The player keeps the standard decoder path for VOD, separate audio renditions, e
 
 When changing the extension, update the version in the manifest and rebuild the downloadable ZIP from the contents of the extension folder. Keep the manifest key stable because the site verifies the reader's extension origin. For an unpacked installation, replace the files and click **Reload** on the extensions page.
 
+Public HTTPS HLS channels selected from the HTTP directory start with native HLS or HLS.js. If a browser blocks autoplay, press Play. Select **Advanced player** to use software decoding. When the advanced player is reconnecting, **Try browser player** switches engines without waiting for every retry.
+
 ## Release checklist
 
 1. Run the tests and both builds in the [README](../README.md#release-checks). Check that the extension ZIP matches the source and the HTML document contains its bundled decoder assets.

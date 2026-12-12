@@ -10,7 +10,7 @@ import { HttpOptions } from '@/components/HttpOptions'
 
 const httpPlayer = publicPlayerLink(process.env.NEXT_PUBLIC_HTTP_PLAYER_ORIGIN)
 
-type Input = { url: string; title: string; recording: boolean; file?: File; sample?: boolean }
+type Input = { url: string; title: string; recording: boolean; file?: File; sample?: boolean; directory?: boolean }
 
 export default function PlayerPage() {
   const [input, setInput] = useState<Input>()
@@ -43,7 +43,7 @@ export default function PlayerPage() {
       try {
         const channel = await secureChannel(feed, ctrl.signal)
         if (!channel) throw new Error()
-        if (!ctrl.signal.aborted) setInput(channel)
+        if (!ctrl.signal.aborted) setInput({ ...channel, directory: true })
       } catch {
         if (pending.current === ctrl) setError('Could not open this public HTTPS channel. Choose another stream.')
       } finally {
@@ -108,7 +108,8 @@ export default function PlayerPage() {
       {finding ? <p role="status">Opening public HTTPS channel…</p> : input ? <>
         <div className="aspect-video max-h-[75dvh] min-h-52 overflow-hidden rounded-xl bg-black ring-1 ring-white/15">
           <LocalMedia source={input.url}>
-            {url => <LiveEngine source={url} file={input.file} channelName={input.title} recording={input.recording} />}
+            {url => <LiveEngine source={url} file={input.file} channelName={input.title} recording={input.recording}
+              preferBrowserHls={input.directory} />}
           </LocalMedia>
         </div>
         <p className="mt-4 text-sm leading-6 text-zinc-400">
