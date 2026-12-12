@@ -94,7 +94,7 @@ export default function PlayerPage() {
         <form onSubmit={openUrl} className="rounded-2xl border border-white/10 bg-zinc-950 p-6">
           <Link2 className="mb-4 text-red-500" size={30} />
           <h2 className="text-xl font-semibold">Open a stream</h2>
-          <p className="mb-5 mt-2 text-sm leading-6 text-zinc-400">Paste a direct link. For HTTP sources, the player checks for HTTPS first. Your browser may block HTTP playback.</p>
+          <p className="mb-5 mt-2 text-sm leading-6 text-zinc-400">Paste a media link. HTTP streams can open directly in a new browser tab without an extension.</p>
           <input name="address" type="url" required aria-label="Stream address" autoComplete="off" spellCheck={false}
             placeholder="https://…" className="w-full rounded-xl border border-white/15 bg-black p-3 text-sm" />
           <select name="mode" aria-label="Playback mode" className="mt-3 w-full rounded-xl border border-white/15 bg-black p-3 text-sm">

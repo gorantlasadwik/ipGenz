@@ -51,7 +51,7 @@ export function SourcePicker({ kind, id, children }: Props) {
                   </span>}
                   {source.streamUrl?.startsWith('http:') && location.protocol === 'https:' &&
                     !['localhost', '127.0.0.1'].includes(new URL(source.streamUrl).hostname) && (
-                    <span className="mt-1 block text-xs text-amber-300">HTTP source · ipGenz will check for HTTPS playback</span>
+                    <span className="mt-1 block text-xs text-amber-300">HTTP source · Open in a new tab or check HTTPS options</span>
                   )}
                 </span>
                 <ChevronRight size={18} className="shrink-0 text-zinc-400" />

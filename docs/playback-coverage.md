@@ -4,7 +4,7 @@ The main player decodes media on the device. Conversion is an optional fallback.
 
 | Area | What the player can do | Limits |
 | --- | --- | --- |
-| HTTP and HTTPS | Probe the same host over TLS, look up exact public feed alternatives, and read direct media when allowed by the browser | HTTP-only sources are subject to mixed-content restrictions. Cross-origin decoding needs readable responses. |
+| HTTP and HTTPS | Open original HTTP in the browser’s own tab, or opt into HTTPS probing or inline playback | Top-level playback depends on the native browser player. Inline HTTP is subject to mixed-content restrictions and CORS. |
 | HLS | Ordered playback for independent MPEG-TS segments. Optional local stereo AAC conversion. Native HLS and HLS.js paths on compatible devices | Alternate renditions, byte ranges, encrypted playlists and fragmented MP4 bypass the custom conversion queue. |
 | DASH, CMAF and recordings | Existing adaptive and native playback where the source, browser and codecs agree | No general DRM or guaranteed variant support. No new Smooth Streaming integration. |
 | Video | Original decoder includes H.264, HEVC, VP8, VP9, AV1, VVC, MPEG-2, MPEG-4, Theora and MJPEG modules. FFmpeg clip conversion also includes ProRes, DNxHD, CineForm and VC-1 decoders | Profile, device, demuxer, memory and CPU limits apply. No JPEG XS decoder in this FFmpeg build. No promise of HDR metadata, 4K or 8K at full speed. |

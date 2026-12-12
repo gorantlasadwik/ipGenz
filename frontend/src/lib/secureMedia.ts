@@ -7,29 +7,39 @@ export function isHls(source: string) {
   } catch { return false }
 }
 
-export function httpsCandidates(source: string, directory: boolean) {
+// Validate once before offering a top-level navigation. Never construct a
+// third-party redirect URL or put media links in ipGenz query parameters.
+export function originalHttpUrl(source: string) {
   try {
+    if (!/^http:\/\//i.test(source) || /[\\\r\n\t]/.test(source)) return
     const u = new URL(source)
-    if (u.protocol !== 'http:' || u.username || u.password || !u.hostname.includes('.') ||
-        /(?:^|\.)localhost$|(?:\.local|\.internal|\.lan|\.home)\.?$|^(?:0|10|127|169\.254|192\.168|172\.(?:1[6-9]|2\d|3[01]))\./i.test(u.hostname)) return []
-    u.protocol = 'https:'
-    const samePort = u.href
-    // Public IPTV-org links may publish HTTP on a streaming port and TLS
-    // on 443. Private providers keep their exact port and path.
-    if (directory && u.port && !u.search && isHls(source)) {
-      u.port = ''
-      return [u.href, samePort]
-    }
-    return [samePort]
-  } catch { return [] }
+    const host = u.hostname.replace(/\.$/, '')
+    if (u.protocol !== 'http:' || u.username || u.password || !host.includes('.') ||
+        /(?:^|\.)(?:localhost|local|internal|lan|home)$|^(?:0|10|127|169\.254|192\.168|172\.(?:1[6-9]|2\d|3[01]))\./i.test(host)) return
+    return u
+  } catch { return }
+}
+
+export function httpsCandidates(source: string, directory: boolean) {
+  const u = originalHttpUrl(source)
+  if (!u) return []
+  u.protocol = 'https:'
+  const samePort = u.href
+  // Public IPTV-org links may publish HTTP on a streaming port and TLS
+  // on 443. Private providers keep their exact port and path.
+  if (directory && u.port && !u.search && isHls(source)) {
+    u.port = ''
+    return [u.href, samePort]
+  }
+  return [samePort]
 }
 
 // Only unsigned entries in the public directory get a downloadable link.
 // Never write private provider URLs or access tokens to disk.
 export function publicPlaylist(source: string, directory: boolean) {
-  if (!directory || !httpsCandidates(source, directory).length) return
-  const u = new URL(source)
-  if (u.search || u.hash || /[\r\n]/.test(source)) return
+  if (!directory) return
+  const u = originalHttpUrl(source)
+  if (!u || u.search || u.hash) return
   return '#EXTM3U\n#EXTINF:-1,ipGenz channel\n' + u.href + '\n'
 }
 
@@ -76,7 +86,7 @@ export function findSecureMedia(source: string, directory: boolean, stop: AbortS
 // Only called after the viewer requests an unencrypted connection. The
 // browser still enforces its own mixed-content, CORS and network policies.
 export function tryDirectHttp(source: string, stop: AbortSignal) {
-  return firstReadable(httpsCandidates(source, false).length ? [source] : [], stop)
+  return firstReadable(originalHttpUrl(source) ? [source] : [], stop)
 }
 
 async function firstReadable(candidates: string[], stop: AbortSignal) {

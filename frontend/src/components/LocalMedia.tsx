@@ -1,10 +1,10 @@
 'use client'
 
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { Download, MonitorPlay, RotateCw } from 'lucide-react'
+import { Download, ExternalLink, MonitorPlay, Play, RotateCw } from 'lucide-react'
 import { LiveEngine } from './LiveEngine'
 import { providerFailure } from '@/lib/provider-failure'
-import { checkDirectoryStream, findDirectoryAlternatives, findSecureMedia, httpsCandidates, isHls, nativeHls, publicPlaylist, tryDirectHttp } from '@/lib/secureMedia'
+import { checkDirectoryStream, findDirectoryAlternatives, findSecureMedia, httpsCandidates, isHls, nativeHls, originalHttpUrl, publicPlaylist, tryDirectHttp } from '@/lib/secureMedia'
 
 const extension = 'chrome-extension://llgghfochmkhcgkmmpnmkbmpbmmbneck'
 const playerSite = 'https://ip-genz.vercel.app'
@@ -115,6 +115,45 @@ export function LocalMedia({ source, children, onClose, feed }: Props) {
   return <HttpMedia key={source + (feed || '')} source={source} feed={feed} onClose={onClose}>{children}</HttpMedia>
 }
 
+// Use a normal user-initiated link. Chrome can render some HLS playlists
+// as top-level media documents even when fetch is blocked inside this page.
+function HttpChoice({ source, directory, onClose, check }: {
+  source: string; directory: boolean; onClose?: () => void; check: (direct: boolean) => void
+}) {
+  const url = originalHttpUrl(source)
+  const [reveal, setReveal] = useState(false)
+  const isPublic = !!publicPlaylist(source, directory)
+  const button = "inline-flex items-center justify-center gap-2 rounded-xl bg-primary px-5 py-3 text-sm font-bold hover:brightness-110"
+  return (
+    <div className="relative flex h-full w-full items-center justify-center bg-zinc-950 text-white">
+      {onClose && <button onClick={onClose} className="absolute right-3 top-3 z-10 rounded-xl bg-zinc-800 px-4 py-2">Close</button>}
+      <div className="max-h-full w-full max-w-lg overflow-y-auto px-4 py-3 text-center">
+        {!url ? <p role="alert">Use a public HTTP media address without embedded sign-in details.</p> : <>
+          <p className="mb-2 truncate text-xs font-semibold text-zinc-400">{url.host}</p>
+          <h2 className="mb-2 text-lg font-semibold sm:text-2xl">Play the original stream</h2>
+          <p className="mb-4 text-sm leading-5 text-zinc-300">
+            Opens in your browser’s player in a new tab. Press Play there if needed. Some browsers download the playlist instead.
+          </p>
+          {!isPublic && <p className="mb-3 text-xs leading-5 text-amber-200">
+            HTTP is unencrypted. The full link, including any provider credentials, can appear in the address bar, browser history and network traffic.
+          </p>}
+          <div className="flex flex-wrap justify-center gap-2">
+            {isPublic || reveal ?
+              <a href={url.href} target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer" className={button}>
+                <Play size={16} fill="currentColor" />Play original HTTP<ExternalLink size={15} />
+              </a>
+              : <button className={button} onClick={() => setReveal(true)}>Allow this HTTP link</button>}
+            <button className="rounded-xl bg-white/10 px-4 py-3 text-sm font-semibold hover:bg-white/20"
+              onClick={() => check(false)}>Check HTTPS options</button>
+          </div>
+          <p className="mt-3 text-xs text-zinc-400">{isPublic && 'HTTP is unencrypted. '}The new tab uses browser controls and codecs.</p>
+          <button className="mt-2 p-2 text-xs text-zinc-300 underline underline-offset-4" onClick={() => check(true)}>Try direct HTTP inside ipGenz</button>
+        </>}
+      </div>
+    </div>
+  )
+}
+
 // The extension runs only on explicit request. Normal playback, including
 // upgraded HTTP entries, does not require a service worker or extension.
 function HttpMedia({ source, children, feed = '', onClose }: Props) {
@@ -127,6 +166,10 @@ function HttpMedia({ source, children, feed = '', onClose }: Props) {
   const [useExtension, setUseExtension] = useState(false)
   const [deviceIndex, setDeviceIndex] = useState(0)
   useEffect(() => {
+    // Keep the original link available immediately, even if the provider
+    // has an HTTPS mirror. Do not probe, substitute or contact a directory
+    // until the viewer chooses an inline playback option.
+    if (!attempt) return
     const ctrl = new AbortController()
     async function resolve() {
       const original = await (direct ? tryDirectHttp(source, ctrl.signal) : findSecureMedia(source, directory, ctrl.signal))
@@ -166,6 +209,8 @@ function HttpMedia({ source, children, feed = '', onClose }: Props) {
     return () => clearTimeout(timer)
   }, [canTryDevice, upgrade])
 
+  if (!attempt) return <HttpChoice source={source} directory={directory} check={retry} onClose={onClose} />
+
   if (playable && alternatives.includes(playable)) {
     return <div className="flex h-full w-full flex-col bg-black">
       <div className="flex shrink-0 items-center justify-between gap-2 bg-zinc-900 px-3 py-2 text-xs text-white">
@@ -199,8 +244,9 @@ function HttpMedia({ source, children, feed = '', onClose }: Props) {
           <div className="flex flex-wrap items-center justify-center gap-2 text-sm font-semibold">
             {alternatives.map((alternative, i) => <button key={alternative} onClick={() => setPlayable(alternative)}
               className="max-w-full truncate rounded-xl bg-zinc-800 px-4 py-3">HTTPS {i + 1} · {new URL(alternative).hostname}</button>)}
-            {playlist && <a href={source} target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer"
-              className="rounded-xl bg-white px-4 py-3 text-black">Open HTTP in new tab</a>}
+            <button className="rounded-xl bg-white px-4 py-3 text-black" onClick={() => {
+              setPlayable(undefined); setAlternatives([]); setAttempt(0)
+            }}>Back to original stream</button>
             {!direct && candidates.length > 0 && <button className="rounded-xl bg-zinc-800 px-4 py-3" onClick={() => retry(true)}>Try direct HTTP here</button>}
             <button className="rounded-xl bg-zinc-800 px-4 py-3" onClick={() => retry(false)}>Retry HTTPS</button>
             {playlist && <a download="ipgenz-channel.m3u" className="rounded-xl bg-zinc-800 px-4 py-3"

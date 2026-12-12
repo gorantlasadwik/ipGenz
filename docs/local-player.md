@@ -8,11 +8,15 @@ Live HLS uses the native browser player on compatible WebKit devices. The advanc
 
 ## HTTP sources
 
-The HTTPS site checks for HTTPS on the same media host before playback. For unsigned public IPTV-org HLS entries it also checks the standard TLS port. For a private source it keeps the original path, query and custom port. The probe omits cookies and rejects redirects. Some HTTPS providers allow native video but block JavaScript requests, so compatible devices also try the video element.
+For a public channel, select **Play original HTTP**. The browser opens the provider address directly in a new tab. Press Play there if needed. The app makes no HTTPS probes, directory lookups or relay requests for that choice. To return to ipGenz, close the playback tab. For links you enter yourself or links that may contain private details, read the warning and select **Allow this HTTP link** first. This acknowledges that one link inside ipGenz. It does not change a browser permission.
 
-When that fails for an IPTV-org entry, the browser checks the [public stream directory](https://github.com/iptv-org/api#streams) for HTTPS alternatives with identical channel and feed IDs. It matches locally and omits flagged sources and entries requiring custom headers. It checks one alternative and lets you choose other matches. The directory does not receive your selected URL or provider credentials.
+HTTP allows others on the network to see or modify the stream. The full address, including credentials in paths and queries, may appear in browser history and the address bar. Use this option only for trusted public media. Use a secure provider endpoint for private subscriptions.
 
-**Try direct HTTP here** checks whether the browser permits the original HTTP request. An HTTPS website cannot override [mixed-content restrictions](https://developer.mozilla.org/en-US/docs/Web/Security/Defenses/Mixed_content) or [CORS](https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/CORS). On public directory feeds without query parameters or fragments, **Open HTTP in new tab** lets the browser handle the URL independently. It can play, upgrade, block, or download the media. A new tab cannot use the ipGenz decoder. No media relay runs on Render or Vercel.
+The new tab uses the browser’s native media player. It has no access to ipGenz decoding, captions, player stats or watch history. Browser support, media format, host headers and HTTPS-only policies can result in a download, a blocked page, or a browser upgrade to HTTPS. Chrome Guest on Windows successfully played the public Malappuram Cable Vision HLS feed over HTTP. Other devices and feeds can behave differently.
+
+**Check HTTPS options** explicitly checks the same media host for secure playback inside ipGenz. For unsigned public IPTV-org HLS entries it also checks the standard TLS port. For private sources it preserves the original path, query and custom port. The probe omits cookies and rejects redirects. Failed public entries can be matched to the [public stream directory](https://github.com/iptv-org/api#streams) locally by channel and feed ID. The directory does not receive your selected URL or provider credentials.
+
+**Try direct HTTP inside ipGenz** checks whether the browser permits the original HTTP request. An HTTPS website cannot override [mixed-content restrictions](https://developer.mozilla.org/en-US/docs/Web/Security/Defenses/Mixed_content) or [CORS](https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/CORS). With playback stats enabled, the ordered HLS queue counts validated segments by the final response scheme. These counters reflect fetched video segments, including prefetched segments, and omit URLs.
 
 ## Client-side conversion
 

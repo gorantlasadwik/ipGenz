@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import { strict as assert } from 'node:assert'
-import { directoryAlternatives, tryDirectHttp, findSecureMedia, httpsCandidates, isHls, nativeHls, preferNativeHls, publicPlaylist } from '../src/lib/secureMedia'
+import { originalHttpUrl, directoryAlternatives, tryDirectHttp, findSecureMedia, httpsCandidates, isHls, nativeHls, preferNativeHls, publicPlaylist } from '../src/lib/secureMedia'
 
 const address = 'http://live.example.org:1935/news/main.m3u8'
 const secure = 'https://live.example.org/news/main.m3u8'
@@ -114,4 +114,19 @@ test('public alternatives are exact channel and feed matches with no private or 
   assert.deepEqual(directoryAlternatives(entries, 'iptv-org:Example.tv@HD', []), [secure, other])
   assert.deepEqual(directoryAlternatives(entries, 'iptv-org:Example.tv@HD', [secure]), [other])
   assert.deepEqual(directoryAlternatives(entries, 'Example.tv@HD', []), [])
+})
+
+test('native playback preserves the original HTTP port, path and query without any probe', t => {
+  const request = t.mock.method(globalThis, 'fetch', async () => { throw new Error('unexpected network request') })
+  const original = address + '?format=hls&channel=a%2Fb'
+  assert.equal(originalHttpUrl(original)?.href, original)
+  assert.equal(request.mock.callCount(), 0)
+})
+
+test('a native navigation must point to a validated public HTTP destination', () => {
+  for (const url of [secure, 'file:///video', 'javascript:alert(1)', 'http://viewer:test@example.org/stream',
+    'http://127.1/video', 'http://example.localhost./live', 'http://host.internal:8800/stream',
+    'http://trusted.example\\@other.example/path', address + '\n#EXTINF:123']) {
+    assert.equal(originalHttpUrl(url), undefined)
+  }
 })

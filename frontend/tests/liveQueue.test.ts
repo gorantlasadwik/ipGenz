@@ -158,3 +158,22 @@ test('independent muxer counters continue in sequence across converted segments'
   assert.deepEqual([next[3], next[191], next[379]], [0x10, 0x20, 0x11])
   q.close()
 })
+
+test('inline transport stats count final validated segment responses without exposing addresses', async t => {
+  const ctrl = new AbortController()
+  const base = 'http://example.org:1935/live.m3u8'
+  t.mock.method(globalThis, 'fetch', async (path: string) => {
+    if (path === base) return new Response(playlist(1, 2))
+    const data = new Uint8Array(188)
+    data[0] = 71
+    const response = new Response(data)
+    Object.defineProperty(response, 'url', { value: path.endsWith('1.ts') ? path : 'https://cdn.example.org/2.ts' })
+    return response
+  })
+  try {
+    const stream = await prepareQueue(base, 0, ctrl.signal)
+    await chunk(stream!.queue, 188)
+    assert.match(stream!.queue.stats(), /Media responses 1 HTTP \/ 1 HTTPS/)
+    assert.doesNotMatch(stream!.queue.stats(), /example\.org/)
+  } finally { ctrl.abort() }
+})

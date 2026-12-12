@@ -178,7 +178,7 @@ export function useLive(source: string, recording = false, file?: File) {
             const wall = started ? (now - started) / 1000 : 0
             setStats([
               file ? 'Local file' : url.origin === location.origin && url.pathname.startsWith('/__ipgenz_media/')
-                ? 'HTTP extension' : url.protocol === 'https:' ? 'Direct HTTPS' : 'Direct HTTP',
+                ? 'HTTP extension' : url.protocol === 'https:' ? 'HTTPS source' : 'HTTP source',
               softwareVideo ? 'Software video' : 'Auto decode',
               wall.toFixed(1) + 's elapsed', ((Number(current) - initial) / 1000).toFixed(1) + 's media',
               frames + ' video frames', Number(counters.audioFrameRenderCount) + ' audio frames',

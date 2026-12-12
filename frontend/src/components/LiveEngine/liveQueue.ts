@@ -84,11 +84,13 @@ function manifest(url: string, parent: AbortSignal) {
   })
 }
 
-function download(url: string, parent: AbortSignal) {
-  return timed(parent, 12000, signal => readSegment(url, signal))
+type CountResponse = (finalUrl: string) => void
+
+function download(url: string, parent: AbortSignal, count?: CountResponse) {
+  return timed(parent, 12000, signal => readSegment(url, signal, count))
 }
 
-async function readSegment(url: string, signal: AbortSignal) {
+async function readSegment(url: string, signal: AbortSignal, count?: CountResponse) {
   const response = await fetch(url, { ...requestOptions, signal })
   if (response.status !== 200 || !response.body) throw new Error('Segment missing')
   const reader = response.body.getReader()
@@ -112,6 +114,8 @@ async function readSegment(url: string, signal: AbortSignal) {
     offset += chunk.length
   }
   if (size < 188 || size % 188 || data[0] !== 0x47) throw new Error('Incomplete transport stream')
+  // Count only validated media, using the final response after redirects.
+  if (!signal.aborted && response.url) count?.(response.url)
   return data
 }
 
@@ -130,6 +134,8 @@ export class SegmentQueue {
   private latest = -1
   private retries = 0
   private delivered = 0
+  private httpResponses = 0
+  private httpsResponses = 0
   private firstRead = true
   private problem = ''
   private counters = new Map<number, number>()
@@ -168,7 +174,9 @@ export class SegmentQueue {
       const job = this.jobs.get(i)!
       seconds += job.part.duration * (i === this.next ? 1 - this.offset / job.result!.length : 1)
     }
-    return this.delivered + ' segments · ' + (seconds + decoderSeconds).toFixed(1) + 's buffered (est.) · ' + this.retries + ' fetch retries'
+    const transport = this.httpResponses || this.httpsResponses
+      ? ' · Media responses ' + this.httpResponses + ' HTTP / ' + this.httpsResponses + ' HTTPS' : ''
+    return this.delivered + ' segments' + transport + ' · ' + (seconds + decoderSeconds).toFixed(1) + 's buffered (est.) · ' + this.retries + ' fetch retries'
   }
 
   get error() { return this.problem }
@@ -225,7 +233,10 @@ export class SegmentQueue {
     try {
       for (let n = 0; n < 3 && !this.closed; n++) {
         try {
-          const bytes = await this.fetchPart(job.part.url, this.controller.signal)
+          const bytes = await this.fetchPart(job.part.url, this.controller.signal, finalUrl => {
+            if (finalUrl.startsWith('http:')) this.httpResponses++
+            if (finalUrl.startsWith('https:')) this.httpsResponses++
+          })
           if (!bytes.length) throw new Error('Empty segment')
           if (this.closed) return
           // A conversion failure is not a network failure. Do not request
