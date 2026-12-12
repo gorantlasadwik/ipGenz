@@ -50,8 +50,12 @@ const BrowserFrame = ({ children, url = "ipgenz.vercel.app" }: { children: React
   </div>
 )
 
+// The server-rendered demo button has no login handler until React hydrates it.
+const subscribeToHydration = () => () => {}
+
 export default function PremiumLandingPage() {
   const router = useRouter()
+  const hydrated = React.useSyncExternalStore(subscribeToHydration, () => true, () => false)
   const [scrolled, setScrolled] = useState(false)
   const [isDemoLoading, setIsDemoLoading] = useState(false)
 
@@ -149,7 +153,7 @@ export default function PremiumLandingPage() {
               </Link>
               <button 
                 onClick={handleDemoLogin}
-                disabled={isDemoLoading}
+                disabled={!hydrated || isDemoLoading}
                 className="flex-1 bg-primary hover:bg-primary/90 text-white px-8 py-4 rounded-full font-bold text-lg transition shadow-[0_0_30px_-5px_rgba(229,9,20,0.6)] flex items-center justify-center gap-2 disabled:opacity-50"
               >
                 <Sparkles className="w-5 h-5" />
