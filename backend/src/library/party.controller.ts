@@ -18,9 +18,10 @@ type Ticket = {
   offer?: string;
   reply?: string;
   declined?: boolean;
+  resume?: string;
 };
 type Lobby = { owner: string; expires: number; tickets: Map<string, Ticket> };
-type Input = { action: string; code?: string; token?: string; id?: string; name?: string; packet?: string };
+type Input = { action: string; code?: string; token?: string; id?: string; name?: string; resume?: string; packet?: string };
 type Address = { ip: string; headers: { 'x-forwarded-for'?: string } };
 
 function packet(value?: string) {
@@ -84,7 +85,8 @@ export class PartyController implements OnModuleDestroy {
     if (action === 'join') {
       if (room.tickets.size >= 6) throw limit();
       if (typeof body.name !== 'string' || !body.name.trim() || body.name.length > 36) throw new BadRequestException();
-      const ticket = { id: secret(), name: body.name.trim(), token: secret(), expires: now + 90000 };
+      const resume = typeof body.resume === 'string' && /^[A-Za-z0-9_-]{32}$/.test(body.resume) ? body.resume : undefined;
+      const ticket = { resume, id: secret(), name: body.name.trim(), token: secret(), expires: now + 90000 };
       room.tickets.set(ticket.id, ticket);
       return { id: ticket.id, token: ticket.token };
     }
@@ -114,7 +116,7 @@ export class PartyController implements OnModuleDestroy {
     if (action === 'poll') return {
       waiting: Array.from(room.tickets.values())
         .filter(t => t.expires > now && !t.declined)
-        .map(t => ({ id: t.id, name: t.name, invited: !!t.offer || !!t.reply, reply: t.reply })),
+        .map(t => ({ id: t.id, name: t.name, resume: t.resume, invited: !!t.offer || !!t.reply, reply: t.reply })),
     };
     if (!ticket || ticket.expires <= now) throw missing();
     if (action === 'done') room.tickets.delete(ticket.id);
