@@ -27,7 +27,9 @@ export class LibraryController {
             where: { id: item.contentId }, 
             include: { season: { include: { series: true } } } 
           });
-          if (meta) contentMeta = { title: meta.title || `Episode ${meta.episodeNumber}`, posterUrl: meta.season?.series?.poster, seasonId: meta.seasonId };
+          if (meta) contentMeta = { title: meta.title || `Episode ${meta.episodeNumber}`, posterUrl: meta.season?.series?.poster,
+            seasonId: meta.seasonId, seriesId: meta.season.series.id, seriesTitle: meta.season.series.name,
+            episodeNumber: meta.episodeNumber, seasonNumber: meta.season.seasonNumber };
         }
       } catch (e) {
         console.error('Error hydrating item:', item.contentId);

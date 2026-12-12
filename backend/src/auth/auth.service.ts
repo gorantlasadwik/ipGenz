@@ -1,4 +1,4 @@
-import { Injectable, HttpException, HttpStatus, UnauthorizedException, ConflictException, ServiceUnavailableException } from '@nestjs/common';
+import { Injectable, HttpException, HttpStatus, UnauthorizedException, ConflictException, ServiceUnavailableException, BadRequestException } from '@nestjs/common';
 import { UsersService } from '../users/users.service';
 import { JwtService } from '@nestjs/jwt';
 import * as bcrypt from 'bcrypt';
@@ -17,6 +17,7 @@ export class AuthService {
 
   async validateUser(email: string, pass: string, ipAddress?: string, force?: boolean): Promise<any> {
     if (!email || !pass || typeof email !== 'string' || typeof pass !== 'string') return null;
+    email = email.trim();
 
     // Check if it's a 15-digit trial login
     if (email.length === 15 && /^\d+$/.test(email)) {
@@ -50,7 +51,8 @@ export class AuthService {
       return null;
     }
 
-    const user = await this.usersService.findOne(email);
+    const user = await this.usersService.findOne(email) ||
+      (email !== email.toLowerCase() ? await this.usersService.findOne(email.toLowerCase()) : null);
     if (user && user.passwordHash && await bcrypt.compare(pass, user.passwordHash)) {
       const { passwordHash, trialPassword, ...result } = user;
       return result;
@@ -87,6 +89,11 @@ export class AuthService {
   }
 
   async register(email: string, pass: string) {
+    if (typeof email !== 'string' || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim()) || email.length > 254)
+      throw new BadRequestException('Enter a valid email address.');
+    if (typeof pass !== 'string' || pass.length < 8 || Buffer.byteLength(pass) > 72)
+      throw new BadRequestException('Use at least 8 characters and at most 72 bytes for your password.');
+    email = email.trim().toLowerCase();
     const existingUser = await this.usersService.findOne(email);
     if (existingUser) {
       throw new ConflictException('User with this email already exists');
@@ -100,8 +107,7 @@ export class AuthService {
       passwordHash,
     });
 
-    const { passwordHash: _, ...result } = newUser;
-    return result;
+    return { id: newUser.id, email: newUser.email };
   }
 
   async requestTrial(email: string) {
