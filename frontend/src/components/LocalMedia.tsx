@@ -1,7 +1,9 @@
 'use client'
 
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { Download, RotateCw } from 'lucide-react'
+import { Download, MonitorPlay, RotateCw } from 'lucide-react'
+import { LiveEngine } from './LiveEngine'
+import { providerFailure } from '@/lib/provider-failure'
 
 const extension = 'chrome-extension://llgghfochmkhcgkmmpnmkbmpbmmbneck'
 const playerSite = 'https://ip-genz.vercel.app'
@@ -30,6 +32,8 @@ async function ownerId() {
 
 function mediaSession(frame: Window, owner: string, source: URL) {
   const session = crypto.randomUUID()
+  let requestedMedia = false
+  let receivedMedia = false
   const base = location.origin + mediaPath + owner + '/' + session + '/'
   const files = new Map<string, string>()
   const names = new Map<string, string>()
@@ -58,6 +62,8 @@ function mediaSession(frame: Window, owner: string, source: URL) {
     const target = ports[0]
     const url = files.get(data.key)
     if (!url) return target.postMessage({ error: true })
+    // A provider may reject HEAD while serving GET normally.
+    if (!data.head && url === source.href) requestedMedia = true
     const playlist = data.key.endsWith('.m3u8') && !data.head
     const request = { ipgenz: 'read', url, head: data.head, range: playlist ? null : data.range }
     if (!playlist) {
@@ -93,6 +99,8 @@ function mediaSession(frame: Window, owner: string, source: URL) {
   navigator.serviceWorker.addEventListener('message', listener)
   return {
     url,
+    get awaitingMedia() { return requestedMedia && !receivedMedia },
+    receiving() { if (requestedMedia) receivedMedia = true },
     close: () => navigator.serviceWorker.removeEventListener('message', listener),
   }
 }
@@ -120,6 +128,8 @@ function ExtensionMedia({ source, children, onClose }: Props) {
   const [state, setState] = useState<'checking' | 'missing' | 'permission' | 'error' | 'ready'>('checking')
   const [url, setUrl] = useState('')
   const [failure, setFailure] = useState('')
+  const [unavailable, setUnavailable] = useState('')
+  const [testing, setTesting] = useState(false)
   useEffect(() => {
     const element = frame.current!
     let active = true
@@ -134,8 +144,18 @@ function ExtensionMedia({ source, children, onClose }: Props) {
           case 'hello':
             element.contentWindow!.postMessage({ ipgenz: 'connect', origin: address.origin }, extension)
             break
-          case 'failure': setFailure(failureText(event.data.reason)); break
-          case 'receiving': setFailure(''); break
+          case 'failure': {
+            const reason = providerFailure(event.data.reason, session?.awaitingMedia ?? false)
+            if (reason) {
+              session?.close()
+              setUnavailable(reason)
+            } else setFailure(failureText(event.data.reason))
+            break
+          }
+          case 'receiving':
+            session?.receiving()
+            setFailure('')
+            break
           case 'permission':
             session?.close()
             session = undefined
@@ -165,13 +185,43 @@ function ExtensionMedia({ source, children, onClose }: Props) {
       window.removeEventListener('message', receive)
     }
   }, [attempt, source])
+
+  function retry() {
+    setTesting(false)
+    setFailure('')
+    setUnavailable('')
+    setState('checking')
+    setAttempt(n => n + 1)
+  }
+
   return (
     <div className="relative flex h-full w-full items-center justify-center bg-black text-white">
       <iframe ref={frame} key={attempt} title="ipGenz provider permission" referrerPolicy="no-referrer"
         className={state === 'permission' ? 'h-48 w-full max-w-md border-0' : 'hidden'} />
-      {state !== 'ready' && onClose && <button onClick={onClose} className="absolute right-3 top-3 rounded-xl bg-zinc-800 px-4 py-2">Close</button>}
-      {state === 'ready' && children(url)}
-      {state === 'ready' && failure && (
+      {unavailable && !testing && (
+        <div className="max-h-full max-w-lg overflow-y-auto px-5 py-4 text-center">
+          <h2 className="text-lg font-semibold">Source unavailable</h2>
+          <p role="alert" className="my-3 text-sm leading-5 text-zinc-300">{unavailable}</p>
+          <div className="flex flex-wrap items-center justify-center gap-3 text-sm font-semibold">
+            <button onClick={retry} className="flex items-center gap-2 rounded-xl bg-white px-4 py-3 text-black"><RotateCw size={16} />Try again</button>
+            <button onClick={() => setTesting(true)} className="flex items-center gap-2 rounded-xl bg-zinc-800 px-4 py-3"><MonitorPlay size={16} />Play test clip</button>
+          </div>
+        </div>
+      )}
+      {testing && (
+        <div className="flex h-full w-full flex-col">
+          <div className="flex shrink-0 items-center justify-between gap-2 bg-zinc-900 px-4 py-2 text-xs">
+            <span>65-second player test · Sample video from ipGenz</span>
+            <button className="rounded-lg bg-zinc-700 px-3 py-2 font-semibold" onClick={() => setTesting(false)}>Back to source</button>
+          </div>
+          <div className="min-h-0 flex-1">
+            <LiveEngine source={location.origin + '/demo/channel.ts'} channelName="ipGenz test clip" recording />
+          </div>
+        </div>
+      )}
+      {(state !== 'ready' || !!unavailable) && !testing && onClose && <button onClick={onClose} className="absolute right-3 top-3 rounded-xl bg-zinc-800 px-4 py-2">Close</button>}
+      {state === 'ready' && !unavailable && children(url)}
+      {state === 'ready' && !unavailable && failure && (
         <p role="status" className="pointer-events-none absolute inset-x-3 bottom-16 z-10 mx-auto w-fit rounded-lg bg-black/85 px-3 py-2 text-center text-sm text-amber-200">{failure}</p>
       )}
       {state === 'checking' && <p role="status">Connecting to the local player…</p>}
@@ -183,7 +233,7 @@ function ExtensionMedia({ source, children, onClose }: Props) {
             : 'Reload the page and check that the extension and site data are enabled. Choose an HTTPS source if this stream is unsupported.'}</p>
           <div className="flex flex-wrap items-center justify-center gap-3 text-sm font-semibold">
             <a href="/ipgenz-local-player.zip" download className="flex items-center gap-2 rounded-xl bg-white px-4 py-3 text-black"><Download size={16} />Get extension</a>
-            <button onClick={() => { setState('checking'); setAttempt(n => n + 1) }}
+            <button onClick={retry}
               className="flex items-center gap-2 rounded-xl bg-zinc-800 px-4 py-3"><RotateCw size={16} />Reconnect</button>
           </div>
         </div>
