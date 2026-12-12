@@ -1,9 +1,10 @@
 'use client'
 
-import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
+import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from 'react'
 import { AudioLines, Captions, Check, ChevronLeft, ChevronRight, CircleAlert, Expand, Maximize,
   Minimize, Monitor, PictureInPicture2, Pause, Play, Radio, RotateCw, Settings2, Square, Volume2, VolumeX, X } from 'lucide-react'
 import { useLive } from './useLive'
+import { bufferedLiveConfig, bufferedPlayback } from './browserLive'
 import { activeCue, readCaptions, type Cue } from '@/lib/subtitleFile'
 import { ConvertedPlayer } from './ConvertedPlayer'
 import { isHls, nativeHls, preferNativeHls } from '@/lib/secureMedia'
@@ -14,7 +15,7 @@ const ratios = ['Fit', 'Zoom', 'Stretch', '16:9', '4:3'] as const
 const titles = { settings: 'Playback', audio: 'Audio', quality: 'Quality', captions: 'Captions', frame: 'Picture size' }
 type Menu = keyof typeof titles
 
-type PlayerProps = { source: string; channelName: string; recording?: boolean; file?: File; preferBrowserHls?: boolean }
+type PlayerProps = { source: string; channelName: string; recording?: boolean; file?: File; preferBrowserHls?: boolean; bufferedHttp?: boolean }
 
 export function LiveEngine(props: PlayerProps) {
   return <Playback key={props.source} {...props} />
@@ -27,29 +28,38 @@ function Playback(props: PlayerProps) {
       typeof BigInt !== 'undefined' && typeof ResizeObserver !== 'undefined'
     // Public HTTPS handoffs can use separate audio renditions and ad breaks
     // outside the ordered TS queue. Prefer native HLS or HLS.js for those.
-    const preferDevice = !props.recording && isHls(props.source) &&
-      (props.preferBrowserHls === true || preferNativeHls(document.createElement('video')))
-    return { advanced, preferDevice }
+    const liveHls = !props.recording && isHls(props.source)
+    const native = liveHls && preferNativeHls(document.createElement('video'))
+    const buffered = liveHls && !native && props.bufferedHttp === true &&
+      props.source.startsWith('http:') && typeof MediaSource !== 'undefined'
+    return { advanced, buffered, preferDevice: native || buffered || (liveHls && props.preferBrowserHls === true) }
   })
   const [device, setDevice] = useState(!capabilities.advanced || capabilities.preferDevice)
   const [convert, setConvert] = useState(false)
+  const toAdvanced = useCallback(() => setDevice(false), [])
   if (convert) return <ConvertedPlayer {...props} onBack={() => setConvert(false)} />
-  if (device) return <DevicePlayer {...props} onAdvanced={capabilities.advanced ? () => setDevice(false) : undefined} />
+  if (device) return <DevicePlayer {...props} bufferedHttp={capabilities.buffered} onAdvanced={capabilities.advanced ? toAdvanced : undefined} />
   const canConvert = props.recording && !isHls(props.source) && !/\.mpd(?:[?#]|$)/i.test(props.source)
   return <AdvancedPlayer {...props} onDevice={() => setDevice(true)} onConvert={canConvert ? () => setConvert(true) : undefined} />
 }
 
 // Native video keeps the system's inline, fullscreen, audio and caption controls.
 // An explicit engine switch unmounts the previous player before reading any bytes.
-function DevicePlayer({ source, channelName, onAdvanced }: PlayerProps & { onAdvanced?: () => void }) {
+function DevicePlayer({ source, channelName, bufferedHttp, onAdvanced }: PlayerProps & { onAdvanced?: () => void }) {
   const ref = useRef<HTMLVideoElement>(null)
   const [failed, setFailed] = useState(false)
   const [attempt, setAttempt] = useState(0)
+  const [status, setStatus] = useState(bufferedHttp ? 'Buffering…' : '')
+  const [stats, setStats] = useState('')
   useEffect(() => {
     const video = ref.current!
     let closed = false
     let destroy = () => {}
-    const fail = () => { if (!closed) setFailed(true) }
+    const fail = () => {
+      if (closed) return
+      if (bufferedHttp && onAdvanced && !video.played.length) onAdvanced()
+      else setFailed(true)
+    }
     video.addEventListener('error', fail)
     if (!isHls(source) || preferNativeHls(video)) {
       video.src = source
@@ -57,12 +67,13 @@ function DevicePlayer({ source, channelName, onAdvanced }: PlayerProps & { onAdv
       void import('hls.js').then(({ default: Hls }) => {
         if (closed) return
         if (!Hls.isSupported()) {
-          if (nativeHls(video)) video.src = source
+          if (nativeHls(video) && !bufferedHttp) video.src = source
           else fail()
           return
         }
-        const hls = new Hls({ lowLatencyMode: false, maxLiveSyncPlaybackRate: 1, backBufferLength: 30 })
-        destroy = () => hls.destroy()
+        const hls = new Hls(bufferedHttp ? bufferedLiveConfig : { lowLatencyMode: false, maxLiveSyncPlaybackRate: 1, backBufferLength: 30 })
+        const cleanup = bufferedHttp ? bufferedPlayback(hls, Hls.Events, video, setStatus, setStats, fail) : undefined
+        destroy = () => { cleanup?.(); hls.destroy() }
         hls.on(Hls.Events.ERROR, (_, event) => { if (event.fatal) fail() })
         hls.loadSource(source)
         hls.attachMedia(video)
@@ -76,15 +87,19 @@ function DevicePlayer({ source, channelName, onAdvanced }: PlayerProps & { onAdv
       video.removeAttribute('src')
       video.load()
     }
-  }, [source, attempt])
+  }, [source, attempt, bufferedHttp, onAdvanced])
 
   return (
     <div className={styles.player}>
-      <video ref={ref} controls autoPlay playsInline aria-label={channelName} className="h-full w-full object-contain" />
+      <video ref={ref} controls autoPlay={!bufferedHttp} playsInline aria-label={channelName} className="h-full w-full object-contain" />
+      {!failed && status && <div className={styles.state} style={{ pointerEvents: 'none' }} role="status">
+        {status.startsWith('Buffering') && <div className={styles.spinner} />}{status}
+      </div>}
+      {!failed && stats && <div className={styles.stats} aria-label="Playback statistics">{stats}</div>}
       {!failed && onAdvanced && <button onClick={onAdvanced} className="absolute right-3 top-3 rounded-full bg-black/70 px-3 py-2 text-xs">Advanced player</button>}
       {failed && <div className={styles.state} role="status">
         <p>This browser could not play the stream.</p>
-        <button onClick={() => { setFailed(false); setAttempt(n => n + 1) }}>Retry</button>
+        <button onClick={() => { setFailed(false); setStats(''); setStatus(bufferedHttp ? 'Buffering…' : ''); setAttempt(n => n + 1) }}>Retry</button>
         {onAdvanced && <button onClick={onAdvanced}>Try advanced player</button>}
       </div>}
     </div>

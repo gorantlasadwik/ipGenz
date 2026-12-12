@@ -60,15 +60,23 @@ export function parseIndex(text: string, base: string): Index | undefined {
 
 // Keep the deadline active through body reads, including on browsers
 // without AbortSignal.any() or AbortSignal.timeout().
-async function timed<T>(parent: AbortSignal, ms: number, read: (signal: AbortSignal) => Promise<T>) {
+async function timed<T>(parent: AbortSignal, ms: number, read: (signal: AbortSignal, progress: () => void) => Promise<T>, idleMs = 0) {
   if (parent.aborted) throw new DOMException('Cancelled', 'AbortError')
   const ctrl = new AbortController()
   const abort = () => ctrl.abort()
   parent.addEventListener('abort', abort, { once: true })
   const timer = setTimeout(abort, ms)
+  let idle: ReturnType<typeof setTimeout> | undefined
+  const progress = () => {
+    if (!idleMs) return
+    clearTimeout(idle)
+    idle = setTimeout(abort, idleMs)
+  }
   try {
-    return await read(ctrl.signal)
+    progress()
+    return await read(ctrl.signal, progress)
   } finally {
+    clearTimeout(idle)
     clearTimeout(timer)
     parent.removeEventListener('abort', abort)
   }
@@ -87,10 +95,11 @@ function manifest(url: string, parent: AbortSignal) {
 type CountResponse = (finalUrl: string) => void
 
 function download(url: string, parent: AbortSignal, count?: CountResponse) {
-  return timed(parent, 12000, signal => readSegment(url, signal, count))
+  // Keep a progressing transfer alive. Retry a silent connection sooner.
+  return timed(parent, 35000, (signal, progress) => readSegment(url, signal, progress, count), 8000)
 }
 
-async function readSegment(url: string, signal: AbortSignal, count?: CountResponse) {
+async function readSegment(url: string, signal: AbortSignal, progress: () => void, count?: CountResponse) {
   const response = await fetch(url, { ...requestOptions, signal })
   if (response.status !== 200 || !response.body) throw new Error('Segment missing')
   const reader = response.body.getReader()
@@ -100,6 +109,7 @@ async function readSegment(url: string, signal: AbortSignal, count?: CountRespon
     for (;;) {
       const { value, done } = await reader.read()
       if (done) break
+      if (value.length) progress()
       size += value.length
       if (size > maxBytes) throw new Error('Segment too large')
       chunks.push(value)
@@ -161,7 +171,8 @@ export class SegmentQueue {
     // Keep enough lead for one slow transfer, even with short segments.
     let start = parts.length
     let seconds = 0
-    while (start > 0 && seconds < Math.max(10, this.target + 1) && parts.length - start < 8) {
+    const lead = parts[0].url.startsWith('http:') ? Math.min(30, Math.max(16, this.target * 2.5)) : Math.max(10, this.target + 1)
+    while (start > 0 && seconds < lead && parts.length - start < 8) {
       seconds += parts[--start].duration
     }
     this.next = parts[start].seq
@@ -289,7 +300,8 @@ export class SegmentQueue {
         }
       }
       if (!this.gapSince) this.gapSince = Date.now()
-      if (Date.now() - this.gapSince > Math.max(21000, this.target * 2500)) {
+      const loading = job?.loading || (this.firstRead && this.jobs.get(this.next + 1)?.loading)
+      if (Date.now() - this.gapSince > Math.max(loading ? 40000 : 21000, this.target * 2500)) {
         return this.fail(this.latest > this.next && !job
           ? 'The provider skipped a segment. Reopen to join the live feed.'
           : 'The next video segment did not arrive. Try again to reconnect.')

@@ -1,12 +1,37 @@
 import { test } from 'node:test'
 import { strict as assert } from 'node:assert'
 import { parseIndex, SegmentQueue, prepareQueue, asInput } from '../src/components/LiveEngine/liveQueue'
+import { ahead, bufferedLiveConfig, LiveProgress, startupGoal } from '../src/components/LiveEngine/browserLive'
 
 const url = 'https://example.org/tv.m3u8'
 const playlist = (seq: number, count: number, suffix = '') =>
   ['#EXTM3U', '#EXT-X-TARGETDURATION:10', '#EXT-X-MEDIA-SEQUENCE:' + seq,
     ...Array.from({ length: count }, (_, i) => '#EXTINF:10,\n' + (seq + i) + '.ts' + suffix)].join('\n')
 const index = (seq: number, count: number) => parseIndex(playlist(seq, count), url)!
+
+test('live startup uses the contiguous range and leaves room for a late segment', () => {
+  const ranges = { length: 2, start: (i: number) => [0, 11][i], end: (i: number) => [10, 32][i] }
+  assert.equal(ahead(ranges, 1), 9)
+  assert.equal(ahead(ranges, 10.5), 0)
+  assert.equal(ahead(ranges, 11), 21)
+  assert.equal(startupGoal(11, 30), 19.25)
+  assert.equal(startupGoal(2, 6), 4.5)
+  assert.equal(bufferedLiveConfig.maxLiveSyncPlaybackRate, 1)
+  assert.equal(bufferedLiveConfig.liveMaxLatencyDurationCount, Infinity)
+})
+
+test('continuity measurements detect a clock loop, a skip and one long freeze, ignoring voluntary pauses', () => {
+  const p = new LiveProgress()
+  for (const n of [40, 40, 41, 42, 40, 43]) p.segment(n)
+  assert.deepEqual([p.played, p.repeats, p.gaps], [5, 1, 2])
+  p.sample(0, 15, 300, false)
+  p.sample(100, 0, 301, false)
+  p.sample(200, 2, 302, false)
+  for (let tick = 300; tick <= 1500; tick += 100) p.sample(tick, 2, 302, false)
+  p.sample(1600, 2, 302, true)
+  p.sample(5600, 2, 302, false)
+  assert.deepEqual([p.stutters, p.freezes, p.backwards, p.forwards], [1, 1, 1, 1])
+})
 
 test('absolute HTTP segments can use the same secure origin only', () => {
   const part = (origin: string) => playlist(1, 1).replace('1.ts', origin + '/1.ts')
@@ -29,6 +54,22 @@ const chunk = async (queue: SegmentQueue, bytes = 1) => {
   assert.ok(n > 0)
   return [...buffer.slice(0,n)]
 }
+
+test('HTTP fallback preserves all three published segments and follows 120 overlapping updates', async () => {
+  const windowAt = (seq: number) => parseIndex(playlist(seq, 3), 'http://example.org/live.m3u8')!
+  const fetched: number[] = []
+  const q = new SegmentQueue(windowAt(1), async key => {
+    fetched.push(id(key))
+    return new Uint8Array([id(key)])
+  })
+  try {
+    for (let n = 1; n <= 120; n++) {
+      q.merge(windowAt(n))
+      assert.deepEqual(await chunk(q), [n])
+    }
+    assert.deepEqual(fetched.slice(0, 120), Array.from({ length: 120 }, (_, i) => i + 1))
+  } finally { q.close() }
+})
 
 test('out of order downloads, partial reads and overlapping manifests deliver once in order', async () => {
   const calls: number[] = []
@@ -120,6 +161,51 @@ test('browser-readable HTTP remains on the original port for HLS segments', () =
   const base = 'http://example.org:8000/test/live.m3u8'
   assert.equal(parseIndex(playlist(1, 2), base)?.parts[0].url, 'http://example.org:8000/test/1.ts')
   assert.throws(() => parseIndex(playlist(1, 2).replace('1.ts', 'http://elsewhere.test/1.ts'), base))
+})
+
+test('a progressing 18-second transfer completes once without a timeout retry', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  let body!: ReadableStreamDefaultController<Uint8Array>
+  let signal!: AbortSignal
+  const fetch = t.mock.method(globalThis, 'fetch', async (_url: string, init: RequestInit) => {
+    signal = init.signal!
+    return new Response(new ReadableStream({ start(controller) { body = controller } }))
+  })
+  const q = new SegmentQueue(index(1, 1))
+  try {
+    for (const length of [64, 64, 60]) {
+      t.mock.timers.tick(6000)
+      assert.equal(signal.aborted, false)
+      body.enqueue(new Uint8Array(length).fill(0x47))
+      await new Promise<void>(resolve => setImmediate(resolve))
+    }
+    body.close()
+    assert.equal(await q.read(new Uint8Array(188)), 188)
+    assert.equal(fetch.mock.callCount(), 1)
+    assert.match(q.stats(), /0 fetch retries/)
+  } finally { q.close() }
+})
+
+test('an idle transfer retries the same segment without advancing the queue', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const requests: string[] = []
+  t.mock.method(globalThis, 'fetch', async (path: string, init: RequestInit) => {
+    requests.push(path)
+    if (requests.length > 1) return new Response(new Uint8Array(188).fill(0x47))
+    return new Promise<Response>((_, reject) => {
+      init.signal!.addEventListener('abort', () => reject(new DOMException('Timeout', 'AbortError')))
+    })
+  })
+  const q = new SegmentQueue(index(3, 1))
+  try {
+    t.mock.timers.tick(8000)
+    await new Promise<void>(resolve => setImmediate(resolve))
+    t.mock.timers.tick(350)
+    await new Promise<void>(resolve => setImmediate(resolve))
+    assert.deepEqual(requests.map(id), [3, 3])
+    assert.equal(await q.read(new Uint8Array(188)), 188)
+    assert.match(q.stats(), /1 fetch retries/)
+  } finally { q.close() }
 })
 
 test('transcoded segments stay ordered when conversion times differ', async () => {

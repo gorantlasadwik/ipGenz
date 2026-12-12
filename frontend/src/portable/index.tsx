@@ -124,7 +124,7 @@ function Player() {
     <div className="layout">
       <section>
         <div ref={screen} className="screen" data-stats={stats}>
-          {current ? <LiveEngine source={current.url} channelName={current.title} recording={current.recording} file={current.file} />
+          {current ? <LiveEngine source={current.url} channelName={current.title} recording={current.recording} file={current.file} bufferedHttp={hosted} />
             : <div className="intro"><MonitorPlay size={42} />
               <h1>{busy ? 'Finding channels…' : 'Choose a channel'}</h1><p>{hosted ? 'Or open a public HTTP stream.' : 'Or open a stream, video or M3U playlist.'}</p></div>}
         </div>

@@ -78,7 +78,8 @@ Users can aggregate content from:
 ## 🎯 Key Features & Capabilities
 
 ### 📺 Cinematic Live TV Experience
-* The live player queues supported MPEG-TS HLS segments in sequence. Its buffer can put playback a few segments behind the broadcast. Select **LIVE** to rejoin the live edge.
+* The [public HTTP player](http://ipgenz-live.surge.sh/) buffers compatible live HLS in the browser before playback. This can put video a few segments behind the broadcast. Open **Stats** to check buffer depth, dropped frames and segment order. See [how to test continuity](docs/local-player.md#checking-http-playback).
+* **Advanced player** offers software decoding and an ordered queue for supported MPEG-TS HLS streams. Select **LIVE** in that player to rejoin the broadcast.
 * **Electronic Program Guide (EPG) Engine:** Fully parses XMLTV program guides and correlates schedules with live streams in real time.
 * **Dynamic Stream Info Panel:** Displays current channel resolution, frame rate, and bandwidth directly in the player overlay.
 * **Multi-View Grid Layout:** Run up to 4 live sports channels concurrently in a split-screen arrangement.

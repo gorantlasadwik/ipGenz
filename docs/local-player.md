@@ -20,6 +20,19 @@ Opening HTTP on Vercel asks before switching to the public player. Selecting an 
 
 The login and profile remain in storage on the HTTPS origin. Before leaving, the HTTPS player saves just the catalog section and any public feed ID in that tab's session storage. On return, it consumes that record once. Catalog pages can restore their existing filters and scroll position. The device player offers to reopen the original public channel. Selecting a new HTTPS feed takes precedence. If storage is unavailable or the tab changes, the device player is the fallback. The HTTP page never needs an account token or a return URL.
 
+### Checking HTTP playback
+
+Open [Malappuram Cable Vision](http://ipgenz-live.surge.sh/#MalappuramCableVision.in@SD) in Chrome and select **Stats**. **Browser HLS** uses HLS.js and the browser's video decoder. It builds a contiguous buffer before playing, typically about 19 seconds of media for a playlist with three 10-second segments. Short playlists use a smaller target. The player runs at normal speed and can be several segments behind the broadcast. If Chrome starts muted, use the video volume control. Choose **Advanced player** for software decoding or audio conversion.
+
+For a continuity check, keep the video visible for at least 10 minutes after it starts. Avoid pausing, seeking or switching players during the run.
+
+- Compare **elapsed** with **media**. A growing difference indicates lost playback time. Neither clock measures the delay from the broadcaster's camera.
+- Check for increasing segment numbers, zero reversals and zero missing segments. **Media responses** counts completed main media requests by their final HTTP or HTTPS scheme, including segments fetched ahead.
+- Check frame drops separately from interruptions. The player samples progress about every 100 ms. A stutter means at least 250 ms without observed frame progress and a freeze means at least one second. A freeze counts in both totals. The player uses media time if frame counts are unavailable.
+- **Waits** counts buffering events after startup outside seeks and pauses. **Minimum** is the lowest sampled forward buffer while playing. A depleted buffer can indicate a slow connection or a late source segment.
+
+These measurements can reveal a player loop. Repeated footage already encoded by the broadcaster can still have advancing timestamps and segment numbers.
+
 ### Portable player
 
 [Download the portable ipGenz player](https://ip-genz.vercel.app/ipgenz-player.html) once and open the saved HTML file in desktop Chrome. It contains the same LiveEngine, ordered HLS reader, software decoders and FFmpeg worker. The browser reads video directly from the provider. No media relay, local server, extension or settings change is needed for compatible streams.
@@ -71,7 +84,7 @@ For playback diagnostics, append `?stats=1` to the device player, live channel, 
 
 ## Ordered live playback
 
-The live player reads ordinary MPEG-TS HLS playlists in the tab. It tracks sequence numbers across updates, preloads up to two segments concurrently and delivers complete segments in order. The queue retains a small lead, so playback can trail the broadcast by a few segments. A missing sequence waits for a refreshed playlist. If recovery fails, the player reports a gap. Use **LIVE** to explicitly rejoin the current broadcast.
+The advanced player reads ordinary MPEG-TS HLS playlists in the tab. It tracks sequence numbers across updates, preloads up to two segments concurrently and delivers complete segments in order. The queue retains a small lead, so playback can trail the broadcast by a few segments. The reader retries an idle segment transfer after eight seconds and allows up to 35 seconds for a transfer that keeps receiving data. A missing sequence waits for a refreshed playlist. If recovery fails, the player reports a gap. Use **LIVE** to explicitly rejoin the current broadcast.
 
 The player keeps the standard decoder path for VOD, separate audio renditions, encrypted or fragmented MP4 HLS, byte ranges, and other unsupported playlist features. On the statistics overlay, **Ordered HLS** identifies the sequential path. The buffer estimate combines downloaded segments and packets waiting for video decoding.
 
@@ -84,6 +97,6 @@ Public HTTPS HLS channels selected from the HTTP directory start with native HLS
 1. Run the tests and both builds in the [README](../README.md#release-checks). Check that the extension ZIP matches the source and the HTML document contains its bundled decoder assets.
 2. After signing in to the correct Surge account, publish the public build from `frontend` with `npx --yes surge@0.59.0 ./out/http ipgenz-live.surge.sh --force http`. Verify the account email if prompted. Never publish the repository root, environment files or the Vercel configuration directory.
 3. Check that the HTTP homepage and decoder files return 200 over plain HTTP. Compare the public HTML with the build. Verify the Vercel production deployment is ready and both downloads are served from HTTPS.
-4. In a fresh browser session, submit a public HTTP channel on Vercel. Test **Stay here**, then confirm the switch. Check that only the public feed ID crosses sites. Inspect **Stats** beyond 30 seconds for HTTP segment counts and playback jumps.
+4. In a fresh browser session, submit a public HTTP channel on Vercel. Test **Stay here**, then confirm the switch. Check that only the public feed ID crosses sites. Run the [HTTP continuity check](#checking-http-playback) after changes to live playback.
 5. Use **Back to ipGenz** and check that the same tab restores the list or offers to reopen the public channel. Also select an HTTPS directory channel in the HTTP player. Verify it resolves on Vercel without another HTTP prompt. The receiving site resolves public IDs independently and never accepts a caller-supplied redirect target.
 6. If the HTTP host becomes unavailable, remove `NEXT_PUBLIC_HTTP_PLAYER_ORIGIN` and rebuild Vercel. The HTML document, direct playback tests and extension remain available.
