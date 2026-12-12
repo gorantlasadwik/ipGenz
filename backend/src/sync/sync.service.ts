@@ -172,11 +172,11 @@ export class SyncService {
 
     const existingChannels = await this.prisma.liveChannel.findMany({
       where: { providerId },
-      select: { id: true, providerStreamId: true }
+      select: { id: true, providerStreamId: true, liveCategoryId: true, streamUrl: true, name: true, logo: true }
     });
-    const existingChanMap = new Set(existingChannels.map(c => c.providerStreamId));
+    const existingChanMap = new Map(existingChannels.map(c => [c.providerStreamId, c]));
 
-    const channelsToInsert = liveChannels
+    const incomingChannels = liveChannels
       .map(ch => ({
         providerId,
         liveCategoryId: liveCatIdMap.get(ch.providerCategoryId) || updatedLiveCats[0]?.id,
@@ -186,7 +186,20 @@ export class SyncService {
         streamUrl: ch.streamUrl,
         epgId: null
       }))
-      .filter(ch => ch.liveCategoryId && !existingChanMap.has(ch.providerStreamId));
+      .filter(ch => ch.liveCategoryId);
+    const channelsToInsert = incomingChannels.filter(ch => !existingChanMap.has(ch.providerStreamId));
+    // Preserve bookmarks when a directory feed changes its URL.
+    for (const channel of incomingChannels) {
+      const previous = existingChanMap.get(channel.providerStreamId);
+      if (!previous || !channel.providerStreamId.startsWith('iptv-org:')) continue;
+      const { liveCategoryId, streamUrl, name, logo } = channel;
+      if (previous.liveCategoryId === liveCategoryId && previous.streamUrl === streamUrl &&
+          previous.name === name && previous.logo === logo) continue;
+      if (await checkStopped()) return;
+      await this.prisma.liveChannel.update({
+        where: { id: previous.id, providerId }, data: { liveCategoryId, streamUrl, name, logo },
+      });
+    }
 
     const downloadedChanStreamIds = new Set(liveChannels.map(ch => ch.providerStreamId));
     const channelsToDelete = existingChannels

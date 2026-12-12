@@ -1,4 +1,4 @@
-import { providerHttp } from '../provider-http';
+import { providerHttp, providerUrl } from '../provider-http';
 import {
   ProviderAdapter,
   InternalLiveCategory,
@@ -32,6 +32,10 @@ export class M3UAdapter implements ProviderAdapter {
       const res = await axios.get(this.playlistUrl, { ...await providerHttp(this.playlistUrl), timeout: 20000 });
       const content = res.data || '';
       
+      // IPTV-org describes linear channels, even in the Movies and Series groups.
+      const directory = new URL(this.playlistUrl);
+      const liveDirectory = directory.origin === 'https://iptv-org.github.io'
+        && directory.pathname.startsWith('/iptv/');
       const lines = content.split('\n');
       let currentMeta: {
         name: string;
@@ -50,8 +54,9 @@ export class M3UAdapter implements ProviderAdapter {
         const line = lines[i].trim();
         if (line.startsWith('#EXTINF:')) {
           // Parse name
-          const nameMatch = line.match(/,(.*)$/);
-          const name = nameMatch ? nameMatch[1].trim() : 'Unknown';
+          // Quoted logos and user agents may contain commas before the title.
+          const name = line.replace(/^#EXTINF:(?:[^",]|"[^"]*")*,/, '').trim();
+          if (!name || name === line) { currentMeta = null; continue; }
 
           // Parse tvg-id
           const tvgIdMatch = line.match(/tvg-id="([^"]*)"/);
@@ -67,7 +72,11 @@ export class M3UAdapter implements ProviderAdapter {
 
           currentMeta = { name, logo, group, epgId };
         } else if (line && !line.startsWith('#') && currentMeta) {
-          const streamUrl = line;
+          let streamUrl = line;
+          if (liveDirectory) {
+            try { streamUrl = providerUrl(line); }
+            catch { currentMeta = null; continue; }
+          }
           
           // Simple heuristic: movies usually end in common video container formats
           const isMovie = streamUrl.includes('/movie/') || 
@@ -78,7 +87,7 @@ export class M3UAdapter implements ProviderAdapter {
           const isSeries = streamUrl.includes('/series/') || 
                            streamUrl.includes('/shows/');
 
-          if (isSeries) {
+          if (!liveDirectory && isSeries) {
             let catId = seriesCatMap.get(currentMeta.group);
             if (!catId) {
               catId = `cat-series-${categoryIdCounter++}`;
@@ -124,7 +133,7 @@ export class M3UAdapter implements ProviderAdapter {
             });
             this.episodesMap.set(seriesId, episodeList);
 
-          } else if (isMovie) {
+          } else if (!liveDirectory && isMovie) {
             let catId = movieCatMap.get(currentMeta.group);
             if (!catId) {
               catId = `cat-movie-${categoryIdCounter++}`;
@@ -144,12 +153,15 @@ export class M3UAdapter implements ProviderAdapter {
           } else {
             let catId = liveCatMap.get(currentMeta.group);
             if (!catId) {
-              catId = `cat-live-${categoryIdCounter++}`;
+              catId = liveDirectory ? 'iptv-org:' + currentMeta.group : `cat-live-${categoryIdCounter++}`;
               liveCatMap.set(currentMeta.group, catId);
               this.liveCategories.push({ providerCategoryId: catId, name: currentMeta.group });
             }
 
-            const streamId = `channel-${currentMeta.name.toLowerCase().replace(/[^a-z0-9]/g, '-')}`;
+            // The directory identifies each feed by tvg-id, even for duplicate names.
+            const streamId = liveDirectory && currentMeta.epgId
+              ? 'iptv-org:' + currentMeta.epgId
+              : `channel-${currentMeta.name.toLowerCase().replace(/[^a-z0-9]/g, '-')}`;
             this.liveChannels.push({
               providerCategoryId: catId,
               providerStreamId: streamId,
