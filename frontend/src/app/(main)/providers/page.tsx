@@ -24,6 +24,8 @@ interface Provider {
 export default function ProvidersPage() {
   const [providers, setProviders] = useState<Provider[]>([])
   const [loading, setLoading] = useState(true)
+  const [saving, setSaving] = useState(false)
+  const [addError, setAddError] = useState("")
   const [showAdd, setShowAdd] = useState(false)
   const [showDemoModal, setShowDemoModal] = useState(false)
   const [isDemo, setIsDemo] = useState(false)
@@ -70,6 +72,7 @@ export default function ProvidersPage() {
       interval = setInterval(async () => {
         try {
           const progress = await api.getSyncProgress(syncingProviderId)
+          if (!progress) throw new Error("Unable to check progress")
           setSyncProgress(progress)
 
           if (progress.status === "COMPLETED" || progress.status === "STOPPED") {
@@ -82,18 +85,35 @@ export default function ProvidersPage() {
             loadProviders()
           }
         } catch (err) {
-          console.error("Error polling sync progress:", err)
+          setSyncProgress({ status: "ERROR", step: "Connection interrupted", message: "Reload your providers to check the latest status." })
         }
       }, 1000)
     }
     return () => clearInterval(interval)
   }, [syncingProviderId, syncProgress?.status])
 
-  const handleAdd = async () => {
-    await api.createProvider(form)
+  const closeAdd = () => {
     setShowAdd(false)
+    setAddError("")
     setForm({ providerName: "", providerType: "XTREAM", serverUrl: "", username: "", password: "", playlistUrl: "" })
-    loadProviders()
+  }
+
+  const handleAdd = async () => {
+    if (saving) return
+    setSaving(true)
+    setAddError("")
+    try {
+      const { providerType, providerName, username, password, serverUrl, playlistUrl } = form
+      const provider = await api.createProvider(providerType === "XTREAM"
+        ? { providerType, providerName, username, password, serverUrl }
+        : { providerType, providerName, playlistUrl })
+      closeAdd()
+      await handleSync(provider.id)
+    } catch (error) {
+      setAddError(error instanceof Error ? error.message : "Unable to save the provider.")
+    } finally {
+      setSaving(false)
+    }
   }
 
   const handleDelete = async (id: string) => {
@@ -113,8 +133,12 @@ export default function ProvidersPage() {
       totalItems: 100,
       processedItems: 0
     })
-    await api.syncProvider(id)
-    loadProviders()
+    try {
+      await api.syncProvider(id)
+    } catch {
+      setSyncProgress({ status: "ERROR", step: "Could not start sync", message: "Your provider is saved. Try Sync again." })
+    }
+    await loadProviders()
   }
 
   const handleStopSync = async () => {
@@ -159,15 +183,21 @@ export default function ProvidersPage() {
         )}
       </div>
 
+      {!isDemo && !isSrk && (
+        <div className="mb-5 text-sm text-zinc-400">
+          <span className="font-semibold text-white">{providers.filter(p => p.providerType === "XTREAM").length} Xtream connections</span>
+          <span className="mx-2">·</span>Add each subscription separately. Name it so you can recognize it when choosing a source.
+        </div>
+      )}
       {!isSrk && <PlaylistImport refresh={loadProviders} demo={isDemo} />}
 
       {/* Add Provider Modal */}
       {showAdd && (
-        <div className="fixed inset-0 bg-black/60 z-50 flex items-center justify-center backdrop-blur-sm" onClick={() => setShowAdd(false)}>
-          <div className="bg-surface border border-white/10 rounded-2xl p-8 w-full max-w-lg" onClick={e => e.stopPropagation()}>
+        <div className="fixed inset-0 bg-black/60 z-50 flex items-center justify-center backdrop-blur-sm" onClick={() => !saving && closeAdd()}>
+          <div className="bg-zinc-950 border border-white/10 rounded-2xl p-6 w-full max-w-lg max-h-[90dvh] overflow-y-auto" onClick={e => e.stopPropagation()}>
             <div className="flex justify-between items-center mb-6">
               <h2 className="text-2xl font-bold">Add Provider</h2>
-              <button onClick={() => setShowAdd(false)}><X size={24} className="text-secondary-foreground hover:text-white" /></button>
+              <button onClick={() => !saving && closeAdd()}><X size={24} className="text-secondary-foreground hover:text-white" /></button>
             </div>
 
             <div className="space-y-4">
@@ -182,8 +212,6 @@ export default function ProvidersPage() {
                   className="w-full bg-zinc-900 border border-white/10 rounded-lg px-4 py-3 text-white focus:outline-none focus:border-primary cursor-pointer">
                   <option value="XTREAM" className="bg-zinc-900 text-white">Xtream Codes</option>
                   <option value="M3U" className="bg-zinc-900 text-white">M3U Playlist</option>
-                  <option value="STALKER" className="bg-zinc-900 text-white">Stalker Portal</option>
-                  <option value="MAG" className="bg-zinc-900 text-white">MAG Portal</option>
                 </select>
               </div>
 
@@ -191,7 +219,7 @@ export default function ProvidersPage() {
                 <>
                   <input value={form.serverUrl} onChange={e => setForm({...form, serverUrl: e.target.value})}
                     autoComplete="off"
-                    className="w-full bg-white/5 border border-white/10 rounded-lg px-4 py-3 text-white focus:outline-none focus:border-primary" placeholder="http://provider.com:8080" />
+                    className="w-full bg-white/5 border border-white/10 rounded-lg px-4 py-3 text-white focus:outline-none focus:border-primary" aria-label="Server URL" placeholder="https://provider.example" />
                   <input value={form.username} onChange={e => setForm({...form, username: e.target.value})}
                     autoComplete="off"
                     className="w-full bg-white/5 border border-white/10 rounded-lg px-4 py-3 text-white focus:outline-none focus:border-primary" placeholder="Username" />
@@ -206,8 +234,10 @@ export default function ProvidersPage() {
                   className="w-full bg-white/5 border border-white/10 rounded-lg px-4 py-3 text-white focus:outline-none focus:border-primary" placeholder="https://example.com/playlist.m3u" />
               )}
 
-              <button onClick={handleAdd} className="w-full bg-primary hover:bg-primary/90 text-white font-bold py-3 rounded-lg transition mt-2">
-                Add Provider
+              <p className="text-sm text-zinc-400">Use an authorized HTTPS subscription. Live TV, movies and series sync to your account. Matching titles appear together with a choice of sources.</p>
+              {addError && <p role="alert" className="text-sm text-red-300">{addError}</p>}
+              <button onClick={handleAdd} disabled={saving} className="w-full bg-primary hover:bg-primary/90 text-white font-bold py-3 rounded-lg transition mt-2 disabled:opacity-60">
+                {saving ? "Saving…" : "Save and sync"}
               </button>
             </div>
           </div>
@@ -224,7 +254,7 @@ export default function ProvidersPage() {
                 ? "text-red-400 bg-red-950/30 border border-red-500/20" 
                 : "text-cyan-400 bg-cyan-950/30 border border-cyan-500/20"
             }`}>
-              {syncProgress.status === "ERROR" ? "Sync Failed" : "Local Library"}
+              {syncProgress.status === "ERROR" ? "Sync Failed" : "Private library"}
             </span>
 
             {/* Title & Subtitle */}
@@ -306,7 +336,7 @@ export default function ProvidersPage() {
                     <div>
                       <h3 className="text-xl font-bold text-white">{provider.providerName || (provider.providerType === "XTREAM" ? "Xtream Codes" : "M3U Playlist")}</h3>
                       <p className="text-xs text-secondary-foreground/85">
-                        {provider.providerType} {provider.username ? `• User: ${provider.username}` : ''}
+                        {provider.providerType}
                       </p>
                     </div>
                   </div>
@@ -324,7 +354,7 @@ export default function ProvidersPage() {
                   {provider._count && (
                     <div className="flex items-center gap-2 text-white/70">
                       <Database size={16} className="text-white/40" />
-                      <span>{provider._count.liveChannels} Channels • {provider._count.movies} Movies • {provider._count.series} Series</span>
+                      <span>{provider._count.liveChannels} Channels · {provider._count.movies} Movies · {provider._count.series} Series</span>
                     </div>
                   )}
                   {provider.lastSyncAt && (
@@ -343,7 +373,7 @@ export default function ProvidersPage() {
                   </div>
                 ) : !isDemo || provider.id.startsWith("local-") ? (
                   <>
-                    {!provider.id.startsWith("local-") && <button onClick={() => handleSync(provider.id)} disabled={provider.status === "SYNCING"}
+                    {!provider.id.startsWith("local-") && <button onClick={() => handleSync(provider.id)} disabled={provider.status === "SYNCING" && Boolean(syncingProviderId)}
                       className="flex-1 bg-white/5 hover:bg-white/10 text-white px-4 py-2 rounded-md text-sm font-bold transition flex items-center justify-center gap-2 disabled:opacity-50">
                       <RefreshCw size={16} className={provider.status === "SYNCING" ? "animate-spin" : ""} /> {provider.status === "SYNCING" ? "Syncing..." : "Sync Now"}
                     </button>}

@@ -1,3 +1,4 @@
+import { providerHttp } from '../provider-http';
 import {
   ProviderAdapter,
   InternalLiveCategory,
@@ -28,7 +29,7 @@ export class M3UAdapter implements ProviderAdapter {
   private async parsePlaylist() {
     if (this.parsed) return;
     try {
-      const res = await axios.get(this.playlistUrl, { timeout: 20000 });
+      const res = await axios.get(this.playlistUrl, { ...await providerHttp(this.playlistUrl), timeout: 20000 });
       const content = res.data || '';
       
       const lines = content.split('\n');

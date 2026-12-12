@@ -1,8 +1,9 @@
-import { Controller, Post, Get, Put, Delete, Body, Param, UseGuards, Request, ForbiddenException } from '@nestjs/common';
+import { Controller, Post, Get, BadRequestException, ConflictException, Delete, Body, Param, UseGuards, Request, ForbiddenException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { ProviderType } from '@prisma/client';
 import { encryptString } from '../utils/crypto.util';
+import { providerUrl } from './provider-http';
 import { UsersService } from '../users/users.service';
 
 @Controller('providers')
@@ -19,20 +20,28 @@ export class ProvidersController {
     password?: string;
     playlistUrl?: string;
   }) {
-    const demoUser = await this.prisma.user.findUnique({ where: { email: 'demo@ipgenz.com' } });
-    if (req.user.userId === demoUser?.id) {
-      throw new ForbiddenException('Demo users cannot add providers');
+    if (req.user.isPremiumTrial || ['demo@ipgenz.com', 'trial_master@ipgenz.com'].includes(req.user.email)) {
+      throw new ForbiddenException('Use a private account to save providers.');
     }
-
+    const userId = req.user.userId;
+    const providerName = body.providerName?.trim();
+    const providerType = body.providerType;
+    if (!providerName || !['XTREAM', 'M3U'].includes(providerType)) {
+      throw new BadRequestException('Choose a provider type and give the source a name.');
+    }
+    const xtream = providerType === 'XTREAM';
+    const serverUrl = xtream ? providerUrl(body.serverUrl || '', true) : null;
+    const username = xtream ? body.username?.trim() : null;
+    const playlistUrl = xtream ? null : providerUrl(body.playlistUrl || '');
+    if (xtream && (!username || !body.password)) throw new BadRequestException('Enter your username and password.');
+    const existing = await this.prisma.provider.findFirst({
+      where: { userId, providerType, serverUrl, username, playlistUrl }, select: { id: true },
+    });
+    if (existing) throw new ConflictException('This provider is already saved. Use Sync to refresh it.');
     return this.prisma.provider.create({
       data: {
-        userId: req.user.userId,
-        providerName: body.providerName?.trim(),
-        providerType: body.providerType,
-        serverUrl: body.serverUrl?.trim(),
-        username: body.username?.trim(),
-        encryptedPassword: encryptString(body.password?.trim() || ''),
-        playlistUrl: body.playlistUrl?.trim(),
+        userId, providerName, providerType, username, serverUrl, playlistUrl,
+        encryptedPassword: xtream ? encryptString(body.password!) : null,
         status: 'ACTIVE',
       },
       select: {

@@ -24,8 +24,9 @@ export default function AdminLayout({
       const imp = sessionStorage.getItem("impersonate_user_email")
       if (imp) setImpersonatedUser(imp)
       
-      const auth = localStorage.getItem("admin_authenticated")
-      setIsAuthenticated(auth === "true")
+      const key = sessionStorage.getItem("ipgenz_admin_key")
+      if (key) api.adminAccess(key).then(setIsAuthenticated).catch(() => setIsAuthenticated(false))
+      else setIsAuthenticated(false)
     }
   }, [])
 
@@ -38,15 +39,14 @@ export default function AdminLayout({
     window.location.reload()
   }
 
-  const handlePasswordSubmit = (e: React.FormEvent) => {
+  const handlePasswordSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
-    if (password === "9618595425") {
+    if (await api.adminAccess(password).catch(() => false)) {
+      sessionStorage.setItem("ipgenz_admin_key", password)
+      setPassword("")
       setIsAuthenticated(true)
-      if (typeof window !== 'undefined') {
-        localStorage.setItem("admin_authenticated", "true")
-      }
     } else {
-      setError("Access Denied: Invalid Security Key")
+      setError("Could not verify your admin key.")
     }
   }
 
@@ -221,7 +221,7 @@ export default function AdminLayout({
           <button 
             onClick={() => {
               if (confirm("Lock administrative session?")) {
-                localStorage.removeItem("admin_authenticated")
+                sessionStorage.removeItem("ipgenz_admin_key")
                 window.location.reload()
               }
             }}

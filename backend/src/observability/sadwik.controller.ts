@@ -1,4 +1,5 @@
-// Refresh diagnostics
+import { UseGuards } from '@nestjs/common';
+import { AdminKeyGuard } from '../auth/admin-key.guard';
 import { Controller, Get, Post, Delete, Param, Body } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { ObservabilityService } from './observability.service';
@@ -10,6 +11,7 @@ import { UsersService } from '../users/users.service';
 import { PaymentsService } from '../payments/payments.service';
 
 @Controller('sadwik')
+@UseGuards(AdminKeyGuard)
 export class SadwikController {
   private lastCpu = this.getCpuAverage();
   private cpuLoad = 0;
@@ -59,6 +61,9 @@ export class SadwikController {
     this.cpuLoad = Math.max(0, Math.min(100, percentageCpu));
     this.lastCpu = currentCpu;
   }
+
+  @Get('access')
+  access() { return { allowed: true }; }
 
   @Get('metrics')
   async getDashboardMetrics() {
@@ -390,7 +395,7 @@ export class SadwikController {
     });
 
     return users.map((u: any) => {
-      const { passwordHash, ...safeUser } = u;
+      const { passwordHash, trialPassword, currentStreamSession, ...safeUser } = u;
       return safeUser;
     });
   }

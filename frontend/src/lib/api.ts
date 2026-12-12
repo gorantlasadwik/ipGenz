@@ -4,6 +4,12 @@ const originalFetch = typeof window !== 'undefined' ? window.fetch : globalThis.
 const fetch = async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
   const customInit = { ...init };
   const headers = new Headers(init?.headers || {});
+  if (typeof window !== 'undefined' && typeof input === 'string' &&
+      (input.startsWith(API_BASE + '/sadwik/') || input.startsWith(API_BASE + '/users/premium-trials') ||
+       (window.location.pathname.startsWith('/sadwik/') && input.startsWith(API_BASE + '/sync/')))) {
+    const key = sessionStorage.getItem('ipgenz_admin_key');
+    if (key && !headers.has('X-Admin-Key')) headers.set('X-Admin-Key', key);
+  }
   headers.set('Bypass-Tunnel-Reminder', 'true');
   customInit.headers = headers;
 
@@ -48,6 +54,13 @@ export function isDemoUser() {
 }
 
 export const api = {
+  async adminAccess(key: string) {
+    const res = await fetch(API_BASE + '/sadwik/access', {
+      headers: { 'X-Admin-Key': key }, cache: 'no-store',
+    });
+    return res.ok;
+  },
+
   // ─── AUTH ────────────────────────────────────────────────────────────────
   async register(email: string, password: string) {
     const res = await fetch(`${API_BASE}/auth/register`, {
@@ -206,7 +219,10 @@ export const api = {
       headers: authHeaders(),
       body: JSON.stringify(data),
     });
-    if (!res.ok) throw new Error('Failed to create provider');
+    if (!res.ok) {
+      const error = await res.json().catch(() => ({}));
+      throw new Error(error.message || 'Could not save this provider.');
+    }
     return res.json();
   },
 

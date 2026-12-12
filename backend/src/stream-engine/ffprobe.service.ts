@@ -58,7 +58,7 @@ export class FfprobeService {
       this.cache.set(url, result);
       return result;
     } catch (err) {
-      this.logger.warn(`[FfprobeService] Failed to scan ${url}: ${err.message}`);
+      this.logger.warn('Stream metadata unavailable');
       // Return a safe default assuming H.264/AAC (most common IPTV format)
       return this.defaultProfile();
     }

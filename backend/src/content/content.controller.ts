@@ -3,7 +3,8 @@ import { PrismaService } from '../prisma/prisma.service';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { XtreamAdapter } from '../providers/adapters/xtream.adapter';
 import { M3UAdapter } from '../providers/adapters/m3u.adapter';
-import { encryptString, decryptString } from '../utils/crypto.util';
+import { mediaAddress } from '../providers/media-address';
+import { decryptString } from '../utils/crypto.util';
 import { ContentService } from './content.service';
 import { UsersService } from '../users/users.service';
 
@@ -154,8 +155,8 @@ export class ContentController {
     }
 
     if (!movie) return null;
-    const { provider: _provider, ...details } = movie;
-    return details;
+    const { provider, ...details } = movie;
+    return { ...details, streamUrl: mediaAddress(provider)(details.streamUrl) };
   }
 
   // ─── SERIES ────────────────────────────────────────────────────────────────
@@ -204,6 +205,13 @@ export class ContentController {
 
     if (!series) return null;
 
+    const address = mediaAddress(series.provider);
+    const withAddresses = <T extends { seasons: { episodes: { streamUrl: string }[] }[] }>(details: T | null) => {
+      if (details) for (const season of details.seasons) {
+        for (const episode of season.episodes) episode.streamUrl = address(episode.streamUrl);
+      }
+      return details;
+    };
     const hasEpisodes = series.seasons.some(s => s.episodes.length > 0);
     const missingMetadata = !series.description;
     let needsRefetch = false;
@@ -281,7 +289,7 @@ export class ContentController {
           }
 
           if (needsRefetch) {
-            return this.prisma.series.findUnique({
+            return withAddresses(await this.prisma.series.findUnique({
               where: { id },
               include: {
                 category: true,
@@ -290,7 +298,7 @@ export class ContentController {
                   orderBy: { seasonNumber: 'asc' },
                 },
               },
-            });
+            }));
           }
         }
       } catch (err) {
@@ -299,7 +307,7 @@ export class ContentController {
     }
 
     const { provider: _provider, ...details } = series;
-    return details;
+    return withAddresses(details);
   }
 
   // ─── LIVE TV ───────────────────────────────────────────────────────────────
@@ -334,10 +342,13 @@ export class ContentController {
 
   @Get('live/channels/:id')
   async getLiveChannel(@Request() req: any, @Param('id') id: string) {
-    return this.prisma.liveChannel.findFirst({
+    const channel = await this.prisma.liveChannel.findFirst({
       where: { id, provider: { userId: this.getTargetUserId(req) } },
-      include: { category: true },
+      include: { category: true, provider: true },
     });
+    if (!channel) return null;
+    const { provider, ...details } = channel;
+    return { ...details, streamUrl: mediaAddress(provider)(details.streamUrl) };
   }
 
   // ─── SEARCH ────────────────────────────────────────────────────────────────

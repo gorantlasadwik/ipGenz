@@ -1,11 +1,12 @@
 import { Controller, Get, Post, Body, UseGuards, Request, ForbiddenException, NotFoundException } from '@nestjs/common';
 import { UsersService } from './users.service';
+import { AdminKeyGuard } from '../auth/admin-key.guard';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { PrismaService } from '../prisma/prisma.service';
 import { MailService } from '../utils/mail.service';
 
 @Controller('users')
-@UseGuards(JwtAuthGuard)
+@UseGuards(JwtAuthGuard, AdminKeyGuard)
 export class UsersController {
   constructor(
     private usersService: UsersService,

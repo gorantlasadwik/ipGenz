@@ -1,4 +1,5 @@
-import { Controller, Get, Res, Query } from '@nestjs/common';
+import { AdminKeyGuard } from './auth/admin-key.guard';
+import { UseGuards, Controller, Get, Res, Query } from '@nestjs/common';
 import { AppService } from './app.service';
 
 @Controller()
@@ -15,6 +16,7 @@ export class AppController {
     return { status: 'ok', timestamp: new Date().toISOString() };
   }
 
+  @UseGuards(AdminKeyGuard)
   @Get('debug-ffmpeg')
   async debugFfmpeg(@Res() res: any, @Query('id') channelId?: string) {
     const { spawn } = require('child_process');

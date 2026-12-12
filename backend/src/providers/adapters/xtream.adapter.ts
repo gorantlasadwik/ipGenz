@@ -1,3 +1,4 @@
+import { providerHttp } from '../provider-http';
 import {
   ProviderAdapter,
   InternalLiveCategory,
@@ -27,7 +28,8 @@ export class XtreamAdapter implements ProviderAdapter {
     const encodedPassword = encodeURIComponent(this.password || '');
     const url = `${this.baseUrl}/player_api.php?username=${encodedUsername}&password=${encodedPassword}&action=${action}`;
     try {
-      const res = await axios.get(url, { 
+      const res = await axios.get(url, {
+        ...await providerHttp(url),
         timeout: 25000,
         headers: {
           'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
@@ -35,9 +37,8 @@ export class XtreamAdapter implements ProviderAdapter {
         }
       });
       return res.data;
-    } catch (err) {
-      console.error(`Error connecting to Xtream Codes server for action=${action}:`, err.message);
-      throw new Error(`Failed to connect to Xtream Codes server: ${err.message}`);
+    } catch {
+      throw new Error('Could not reach the provider.');
     }
   }
 
@@ -73,7 +74,7 @@ export class XtreamAdapter implements ProviderAdapter {
       providerStreamId: stream.stream_id?.toString(),
       name: stream.name,
       logo: stream.stream_icon,
-      streamUrl: `${this.baseUrl}/live/${this.username}/${this.password}/${stream.stream_id}.ts`,
+      streamUrl: `xtream:live/${stream.stream_id}.ts`,
       epgId: stream.epg_channel_id?.toString(),
     }));
   }
@@ -95,8 +96,9 @@ export class XtreamAdapter implements ProviderAdapter {
       providerStreamId: movie.stream_id?.toString(),
       name: movie.name,
       poster: movie.stream_icon,
+      year: parseInt(movie.year || movie.releaseDate || movie.releasedate, 10) || undefined,
       rating: typeof movie.rating === 'string' ? parseFloat(movie.rating) : movie.rating,
-      streamUrl: `${this.baseUrl}/movie/${this.username}/${this.password}/${movie.stream_id}.${movie.container_extension || 'mp4'}`,
+      streamUrl: `xtream:movie/${movie.stream_id}.${movie.container_extension || 'mp4'}`,
     }));
   }
 
@@ -133,6 +135,7 @@ export class XtreamAdapter implements ProviderAdapter {
       providerSeriesId: series.series_id?.toString(),
       name: series.name,
       poster: series.cover,
+      year: parseInt(series.year || series.releaseDate || series.releasedate, 10) || undefined,
       backdrop: series.backdrop_path,
     }));
   }
@@ -164,10 +167,10 @@ export class XtreamAdapter implements ProviderAdapter {
             providerSeriesId: seriesId,
             seasonNumber: parseInt(seasonNum, 10) || 1,
             providerEpisodeId: ep.id?.toString() || ep.episode_num?.toString(),
-            episodeNumber: ep.episode_num || 1,
+            episodeNumber: Number(ep.episode_num) || 1,
             title: ep.title || `Episode ${ep.episode_num}`,
             description: ep.info?.plot || ep.plot || '',
-            streamUrl: `${this.baseUrl}/series/${this.username}/${this.password}/${ep.id || ep.episode_num}.${ep.container_extension || 'mp4'}`,
+            streamUrl: `xtream:series/${ep.id || ep.episode_num}.${ep.container_extension || 'mp4'}`,
             duration: parseInt(ep.info?.duration, 10) || undefined,
           });
         }

@@ -1,3 +1,4 @@
+import { mediaAddress } from '../providers/media-address';
 /**
  * Stream Engine Service — v7
  *
@@ -35,6 +36,7 @@ export class StreamEngineService {
     // 1. Look up channel in DB (verifies ownership)
     const channel = await this.prisma.liveChannel.findFirst({
       where: { id: channelId, provider: { userId } },
+      include: { provider: true },
     });
 
     if (!channel || !channel.streamUrl) {
@@ -43,7 +45,7 @@ export class StreamEngineService {
     }
 
     // 2. Get or create the ChannelWorker
-    const worker = this.getOrCreateWorker(channelId, channel.streamUrl);
+    const worker = this.getOrCreateWorker(channelId, mediaAddress(channel.provider)(channel.streamUrl));
     worker.incrementSubscribers();
 
     // 3. Set streaming response headers
@@ -82,6 +84,7 @@ export class StreamEngineService {
   async getStreamInfo(channelId: string, userId: string): Promise<StreamProfile & { directUrl?: string }> {
     const channel = await this.prisma.liveChannel.findFirst({
       where: { id: channelId, provider: { userId } },
+      include: { provider: true },
     });
 
     if (!channel || !channel.streamUrl) {
@@ -94,10 +97,11 @@ export class StreamEngineService {
       };
     }
 
-    const profile = await this.ffprobe.scanStream(channel.streamUrl);
+    const directUrl = mediaAddress(channel.provider)(channel.streamUrl);
+    const profile = await this.ffprobe.scanStream(directUrl);
     return {
       ...profile,
-      directUrl: channel.streamUrl,
+      directUrl,
     };
   }
 

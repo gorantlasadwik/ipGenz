@@ -1,6 +1,7 @@
-import { Controller, Post, Get, Param, UseGuards, Request } from '@nestjs/common';
+import { Controller, Post, Get, Param, UseGuards, Request, NotFoundException, BadRequestException } from '@nestjs/common';
 import { SyncService } from './sync.service';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
+import { validAdminKey } from '../auth/admin-key.guard';
 import { PrismaService } from '../prisma/prisma.service';
 import { XtreamAdapter } from '../providers/adapters/xtream.adapter';
 import { M3UAdapter } from '../providers/adapters/m3u.adapter';
@@ -9,80 +10,50 @@ import { decryptString } from '../utils/crypto.util';
 @Controller('sync')
 @UseGuards(JwtAuthGuard)
 export class SyncController {
-  constructor(
-    private syncService: SyncService,
-    private prisma: PrismaService,
-  ) {}
+  constructor(private syncService: SyncService, private prisma: PrismaService) {}
+
+  private async owned(req: any, id: string) {
+    const shared = ['demo@ipgenz.com', 'trial_master@ipgenz.com'];
+    const admin = validAdminKey(req.headers?.['x-admin-key']);
+    const provider = await this.prisma.provider.findFirst({
+      where: { id, OR: [
+        { userId: req.user.userId, user: { email: { notIn: shared } } },
+        ...(admin ? [{ user: { email: { in: shared } } }] : []),
+      ] },
+    });
+    if (!provider) throw new NotFoundException('Provider not found');
+    return provider;
+  }
 
   @Post(':providerId')
-  async triggerSync(@Request() req: any, @Param('providerId') providerId: string) {
-    console.log(`[SyncController] triggerSync called with providerId=${providerId}, userId=${req.user?.userId}`);
-    
-    const demoUser = await this.prisma.user.findUnique({ where: { email: 'demo@ipgenz.com' } });
-    const trialMasterUser = await this.prisma.user.findUnique({ where: { email: 'trial_master@ipgenz.com' } });
-    
-    const provider = await this.prisma.provider.findFirst({
-      where: { id: providerId },
-    });
-
-    if (!provider) {
-      return { error: 'Provider not found or unauthorized' };
-    }
-
-    const isOwner = provider.userId === req.user.userId;
-    const isDemo = demoUser && provider.userId === demoUser.id;
-    const isTrialMaster = trialMasterUser && provider.userId === trialMasterUser.id;
-
-    if (!isOwner && !isDemo && !isTrialMaster) {
-      return { error: 'Provider not found or unauthorized' };
-    }
-
-    // Mark as syncing
-    await this.prisma.provider.update({
-      where: { id: providerId },
-      data: { status: 'SYNCING' },
-    });
-
-    // Create appropriate adapter based on provider type
-    let adapter;
-    switch (provider.providerType) {
-      case 'XTREAM':
-        adapter = new XtreamAdapter(
-          provider.serverUrl!,
-          provider.username!,
-          decryptString(provider.encryptedPassword!),
-        );
-        break;
-      case 'M3U':
-        adapter = new M3UAdapter(provider.playlistUrl!);
-        break;
-      default:
-        return { error: `Provider type ${provider.providerType} sync not yet implemented` };
-    }
-
-    // Run sync in background (don't await — return immediately)
-    this.syncService.syncProvider(providerId, adapter).catch(async (err) => {
-      try {
-        await this.prisma.provider.update({
-          where: { id: providerId },
-          data: { status: 'ERROR' },
-        });
-      } catch (e) {
-        console.error(`Failed to update status to ERROR for deleted provider ${providerId}:`, e.message);
-      }
-    });
-
-    return { status: 'SYNCING', message: 'Sync started in background' };
+  async triggerSync(@Request() req: any, @Param('providerId') id: string) {
+    const provider = await this.owned(req, id);
+    const adapter = provider.providerType === 'XTREAM'
+      ? new XtreamAdapter(provider.serverUrl!, provider.username!, decryptString(provider.encryptedPassword!))
+      : provider.providerType === 'M3U' ? new M3UAdapter(provider.playlistUrl!) : null;
+    if (!adapter) throw new BadRequestException('Unsupported provider type');
+    void this.syncService.syncProvider(id, adapter).catch(() => {});
+    return { status: 'SYNCING' };
   }
 
   @Get(':providerId/progress')
-  async getSyncProgress(@Param('providerId') providerId: string) {
-    return this.syncService.getProgress(providerId);
+  async getSyncProgress(@Request() req: any, @Param('providerId') id: string) {
+    const provider = await this.owned(req, id);
+    const progress = this.syncService.getProgress(id);
+    if (progress) return progress;
+    const failed = provider.status === 'ERROR' || provider.status === 'SYNCING';
+    return {
+      status: failed ? 'ERROR' : 'COMPLETED',
+      step: failed ? 'Sync incomplete' : 'Saved',
+      message: failed ? 'Check the provider connection and try syncing again.' : 'Catalog saved.',
+      totalItems: 1, processedItems: failed ? 0 : 1,
+    };
   }
 
   @Post(':providerId/stop')
-  async stopSync(@Param('providerId') providerId: string) {
-    this.syncService.stopSync(providerId);
+  async stopSync(@Request() req: any, @Param('providerId') id: string) {
+    await this.owned(req, id);
+    this.syncService.stopSync(id);
     return { status: 'STOPPING' };
   }
 }
