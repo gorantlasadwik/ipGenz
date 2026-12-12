@@ -19,4 +19,10 @@ Direct MPEG-TS and same-origin HLS with standard media extensions are supported.
 
 For playback diagnostics, append `?stats=1` to a live channel, movie or series page. Use Advanced player for recordings. The overlay compares the session clock and elapsed time, reports renderer counters and counts one-second samples with no new video frames. User seeks count as clock changes. A progressing clock alone cannot rule out repeated source footage.
 
+## Ordered live playback
+
+The live player reads ordinary MPEG-TS HLS playlists in the tab. It tracks sequence numbers across updates, preloads up to two segments concurrently and delivers complete segments in order. The queue retains a small lead, so playback can trail the broadcast by a few segments. A missing sequence waits for a refreshed playlist. If recovery fails, the player reports a gap. Use **LIVE** to explicitly rejoin the current broadcast.
+
+The player keeps the standard decoder path for VOD, separate audio renditions, encrypted or fragmented MP4 HLS, byte ranges, and other unsupported playlist features. On the statistics overlay, **Ordered HLS** identifies the sequential path. Queued seconds exclude the decoder's internal buffer.
+
 When changing the extension, update the version in the manifest and rebuild the downloadable ZIP from the contents of the extension folder. Keep the manifest key stable because the site verifies the reader's extension origin. For an unpacked installation, replace the files and click **Reload** on the extensions page.

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { prepareQueue, asInput } from './liveQueue'
 import { createDecoder, getDecoder, readMedia, type Decoder, type MediaInfo, type TrackKind } from './decoder'
 
 type Status = 'loading' | 'live' | 'buffering' | 'reconnecting' | 'stopped' | 'error'
@@ -11,7 +12,8 @@ export function useLive(source: string, recording = false) {
   const [duration, setDuration] = useState(0)
   const host = useRef<HTMLDivElement>(null)
   const active = useRef<Decoder | null>(null)
-  const preferred = useRef<{ audio?: number; captions?: number }>({})
+  const preferred = useRef<{ audio?: number; captions?: number; quality?: number }>({})
+  const queuedQuality = useRef<MediaInfo['quality'] | undefined>(undefined)
   const volumeRef = useRef(1)
   const [volume, setLevel] = useState(1)
   const [suspended, setSuspended] = useState(false)
@@ -40,6 +42,8 @@ export function useLive(source: string, recording = false) {
     if (!root || !running) return
     let disposed = false
     let failures = 0
+    let useStandard = false
+    let forward = 0
     let retries = 0
     let resumeAt = BigInt(0)
     let stalls = 0
@@ -78,12 +82,16 @@ export function useLive(source: string, recording = false) {
       mount.style.cssText = 'position:relative;width:100%;height:100%;overflow:hidden'
       root!.replaceChildren(mount)
       let closed = false
+      const abort = new AbortController()
+      let ordered: Awaited<ReturnType<typeof prepareQueue>>
+      queuedQuality.current = undefined
       let player: Decoder | undefined
       let observer: ResizeObserver | undefined
       let progress = Date.now()
       let clock: bigint | undefined
       let started = 0
       let initial = 0
+      let previousSample = 0
       let previousFrames = 0
       let frozen = false
       if (showStats) setStats('Starting player · ' + retries + ' retries')
@@ -91,6 +99,7 @@ export function useLive(source: string, recording = false) {
       release = () => {
         if (closed) return
         closed = true
+        abort.abort()
         clearInterval(monitor)
         observer?.disconnect()
         active.current = null
@@ -99,6 +108,12 @@ export function useLive(source: string, recording = false) {
       }
       function fail(message: string, canRetry = true) {
         if (closed || disposed) return
+        if (ordered) {
+          if (ready || ordered.queue.error) {
+            canRetry = false
+            message = ordered.queue.error || 'Playback was interrupted. Reconnect to join the live feed.'
+          } else useStandard = true
+        }
         release()
         setMedia(undefined)
         if (canRetry && failures < 3) {
@@ -115,6 +130,7 @@ export function useLive(source: string, recording = false) {
         const now = Date.now()
         if (pauseRef.current || document.hidden || (ready && player?.isSuspended())) {
           progress = now
+          previousSample = 0
           return
         }
         if (ready && player) {
@@ -124,6 +140,8 @@ export function useLive(source: string, recording = false) {
             const frames = Number(counters.videoFrameRenderCount)
             if (clock === undefined) initial = Number(current)
             else if (Number(current - clock) < -500) jumps++
+            else if (previousSample && Number(current - clock) > now - previousSample + 1000) forward++
+            previousSample = now
             const stuck = frames === previousFrames && frames > 0
             if (stuck && !frozen) stalls++
             frozen = stuck
@@ -134,7 +152,8 @@ export function useLive(source: string, recording = false) {
               frames + ' video frames', Number(counters.audioFrameRenderCount) + ' audio frames',
               Number(counters.videoFrameDropCount) + ' dropped', Number(counters.videoDropPacketCount) + ' packets skipped',
               Number(counters.videoDecodeErrorPacketCount) + ' decode errors', Number(counters.videoStutter) + ' stutters',
-              stalls + ' freezes', jumps + ' backwards jumps', retries + ' retries',
+              stalls + ' freezes', jumps + ' backwards jumps', forward + ' forward jumps', retries + ' retries',
+              ...(ordered ? ['Ordered HLS', ordered.queue.stats] : []),
             ].join(' · '))
           }
           if (recording) {
@@ -150,12 +169,19 @@ export function useLive(source: string, recording = false) {
             setStatus('live')
           } else if (now - progress > 4000) setStatus('buffering')
         }
-        if (now - progress > (ready ? 18000 : 30000)) fail('The stream stopped sending playable media.')
+        if (now - progress > (ordered ? 45000 : ready ? 18000 : 30000)) fail('The stream stopped sending playable media.')
       }, 1000)
       try {
         const Player = await getDecoder()
         if (closed) return
-        const session = createDecoder(Player, mount, preferred.current)
+        const format = url.searchParams.get('output')?.toLowerCase()
+        const ext = format === 'm3u8' || format === 'hls' ? 'm3u8' : undefined
+        if (!recording && !useStandard && Player.IOLoader?.CustomIOLoader && (ext || /\.m3u8$/i.test(url.pathname))) {
+          ordered = await prepareQueue(url.href, preferred.current.quality ?? 0, abort.signal).catch(() => undefined)
+          if (closed) return
+          queuedQuality.current = ordered?.quality
+        }
+        const session = createDecoder(Player, mount, preferred.current, !!ordered)
         player = session
         active.current = session
         session.on('error', () => fail('Could not play this source. Check the stream, browser access (CORS), and codec support.'))
@@ -174,10 +200,9 @@ export function useLive(source: string, recording = false) {
         })
         session.on('resume', () => { if (!closed) setSuspended(true) })
         session.on('audioContextRunning', () => { if (!closed) setSuspended(false) })
-        const format = url.searchParams.get('output')?.toLowerCase()
-        const ext = format === 'm3u8' || format === 'hls' ? 'm3u8' : undefined
-        await session.load(url.href, {
-          isLive: !recording && !sample, ...(ext && { ext }), http: { referrerPolicy: 'no-referrer' },
+        const input = ordered ? asInput(Player.IOLoader.CustomIOLoader, ordered.queue) : url.href
+        await session.load(input, {
+          isLive: !recording && !sample, ...(!ordered && ext && { ext }), http: { referrerPolicy: 'no-referrer' },
           ioLoaderOptions: { retryCount: 2 },
         })
         if (closed) return
@@ -199,6 +224,7 @@ export function useLive(source: string, recording = false) {
         observer.observe(mount)
         const info = await readMedia(session)
         if (closed) return
+        if (ordered) info.quality = ordered.quality
         const showCaptions = preferred.current.captions !== undefined
         session.setSubtitleEnable(showCaptions)
         if (!showCaptions) info.captions.selected = -1
@@ -266,6 +292,10 @@ export function useLive(source: string, recording = false) {
         preferred.current[kind] = streamIndex
         restart()
         return
+      } else if (kind === 'quality' && queuedQuality.current) {
+        preferred.current.quality = id
+        restart()
+        return
       } else if (kind === 'quality') await player.selectVideo(id)
       else if (kind === 'audio') await player.selectAudio(id)
       else {
@@ -275,6 +305,7 @@ export function useLive(source: string, recording = false) {
       if (active.current !== player) return
       const next = await readMedia(player)
       if (active.current !== player) return
+      if (queuedQuality.current) next.quality = queuedQuality.current
       if (kind !== 'captions' || id !== -1) {
         if (next[kind].selected !== id) throw new Error()
         if (embedded && kind !== 'quality') preferred.current[kind] = streamIndex

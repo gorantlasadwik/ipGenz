@@ -1,0 +1,102 @@
+import { test } from 'node:test'
+import { strict as assert } from 'node:assert'
+import { parseIndex, SegmentQueue, prepareQueue, asInput } from '../src/components/LiveEngine/liveQueue'
+
+const url = 'https://example.org/tv.m3u8'
+const playlist = (seq: number, count: number, suffix = '') =>
+  ['#EXTM3U', '#EXT-X-TARGETDURATION:10', '#EXT-X-MEDIA-SEQUENCE:' + seq,
+    ...Array.from({ length: count }, (_, i) => '#EXTINF:10,\n' + (seq + i) + '.ts' + suffix)].join('\n')
+const index = (seq: number, count: number) => parseIndex(playlist(seq, count), url)!
+const id = (key: string) => Number(new URL(key).pathname.slice(1).split('.')[0])
+const chunk = async (queue: SegmentQueue, bytes = 1) => {
+  const buffer = new Uint8Array(bytes)
+  const n = await queue.read(buffer)
+  assert.ok(n > 0)
+  return [...buffer.slice(0,n)]
+}
+
+test('out of order downloads, partial reads and overlapping manifests deliver once in order', async () => {
+  const calls: number[] = []
+  let first!: (data: Uint8Array<ArrayBuffer>) => void
+  const delayed = new Promise<Uint8Array<ArrayBuffer>>(r => { first = r })
+  const q = new SegmentQueue(index(1, 3), async key => {
+    const seq = id(key)
+    calls.push(seq)
+    if (seq === 2) return delayed
+    return new Uint8Array([seq, seq])
+  })
+  const pending = chunk(q)
+  q.merge(parseIndex(playlist(2, 3, '?new=1'), url)!)
+  first(new Uint8Array([2, 2]))
+  assert.deepEqual(await pending, [2])
+  assert.deepEqual(await chunk(q), [2])
+  assert.deepEqual(await chunk(q, 4), [3, 3])
+  assert.deepEqual(await chunk(q, 4), [4, 4])
+  assert.deepEqual(calls, [2, 3, 4])
+  q.close()
+})
+
+test('do not skip a missing sequence or replay a stale playlist', async () => {
+  const q = new SegmentQueue(index(10, 2), async key => new Uint8Array([id(key)]))
+  assert.deepEqual(await chunk(q), [10])
+  assert.deepEqual(await chunk(q), [11])
+  q.merge(index(13, 2))
+  q.merge(index(9, 3))
+  const waiting = chunk(q)
+  q.merge(index(12, 2))
+  assert.deepEqual(await waiting, [12])
+  assert.deepEqual(await chunk(q), [13])
+  q.close()
+})
+
+test('retry a lost segment without advancing and unblock readers on close', async () => {
+  let fail = true
+  const q = new SegmentQueue(index(2, 2), async key => {
+    if (fail) { fail = false; throw new Error() }
+    return new Uint8Array([id(key)])
+  })
+  assert.deepEqual(await chunk(q), [2])
+  assert.deepEqual(await chunk(q), [3])
+  assert.match(q.stats, /1 fetch retries/)
+  const input = asInput(class {}, q)
+  const pending = input.read(new Uint8Array(128))
+  await input.stop()
+  assert.equal(await pending, -1048576)
+})
+
+test('long windows and rotating URLs cannot wrap at 10 segments', async () => {
+  const q = new SegmentQueue(index(0, 20), async key => new Uint8Array([id(key)]))
+  for (let seq = 18; seq <= 70; seq++) {
+    q.merge(parseIndex(playlist(seq - 5, 12, '?t=' + seq), url)!)
+    assert.deepEqual(await chunk(q), [seq])
+  }
+  q.close()
+})
+
+test('leave advanced HLS features to the existing HLS decoder', () => {
+  for (const tag of ['KEY:METHOD=AES-128', 'BYTERANGE:200', 'DISCONTINUITY', 'ENDLIST', 'PART:DURATION=1', 'MAP:URI="init.mp4"']) {
+    assert.equal(parseIndex(playlist(1, 2) + '\n#EXT-X-' + tag, url), undefined)
+  }
+  assert.equal(parseIndex(playlist(1, 2).replace('.ts', '.m4s'), url), undefined)
+})
+
+test('preserve variant selection, buffer whole packets, and cancel manifest refresh', async t => {
+  const ctrl = new AbortController()
+  const calls: string[] = []
+  t.mock.method(globalThis, 'fetch', async (path: string) => {
+    calls.push(path)
+    if (path === url) return new Response('#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=300000\nlow.m3u8\n#EXT-X-STREAM-INF:RESOLUTION=1920x1080,BANDWIDTH=5000000\nhigh.m3u8')
+    if (path.endsWith('high.m3u8')) return new Response(playlist(50,2))
+    const data = new Uint8Array(188)
+    data[0] = 71
+    data[1] = id(path)
+    return new Response(data)
+  })
+  const input = await prepareQueue(url, 1, ctrl.signal)
+  try {
+    assert.equal(input?.quality.selected, 1)
+    assert.deepEqual(await chunk(input!.queue, 2), [71, 50])
+    assert.ok(!calls.some(c => c.endsWith('low.m3u8')))
+  } finally { ctrl.abort() }
+  assert.equal(await input!.queue.read(new Uint8Array(5)), -1048576)
+})

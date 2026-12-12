@@ -1,3 +1,5 @@
+import type { LiveInput } from './liveQueue'
+
 // The pinned single-file build ships its worker code and WASM, but no declarations.
 interface Stream {
   id: number
@@ -22,7 +24,7 @@ interface Renditions {
 
 export interface Decoder {
   on(event: string, listener: () => void): void
-  load(source: string, options: {
+  load(source: string | LiveInput, options: {
     isLive: boolean
     ext?: string
     http: { referrerPolicy: ReferrerPolicy }
@@ -150,15 +152,20 @@ export async function getDecoder() {
   // Preserve the vendor's worker URLs and function bodies through both Next bundlers.
   const runtime = '/libmedia/avplayer.js'
   const library = await import(/* webpackIgnore: true */ /* turbopackIgnore: true */ runtime)
-  return library.default as new (options: Options) => Decoder
+  return library.default as {
+    new (options: Options): Decoder
+    IOLoader: { CustomIOLoader: new () => object }
+  }
 }
 
 export function createDecoder(Player: Awaited<ReturnType<typeof getDecoder>>, container: HTMLElement,
-  preferred: { audio?: number; captions?: number }) {
+  preferred: { audio?: number; captions?: number }, queued = false) {
   const options: Options = {
     container, wasmBaseUrl: location.origin + '/libmedia/wasm',
     loop: false, enableWorker: true, enableHardware: true, enableWebCodecs: true,
-    enableJitterBuffer: true, jitterBufferMin: 2, jitterBufferMax: 8,
+    // Ordered live input has its own buffer. The decoder's catch-up mode
+    // can crop packets and change playback rate when a batch arrives.
+    enableJitterBuffer: !queued, jitterBufferMin: queued ? 5 : 2, jitterBufferMax: 8,
     // Keep audio independently decodable when switching from AAC to a Dolby track.
     checkUseMSE: () => false,
   }
