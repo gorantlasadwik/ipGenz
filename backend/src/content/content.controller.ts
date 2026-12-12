@@ -153,7 +153,9 @@ export class ContentController {
       }
     }
 
-    return movie;
+    if (!movie) return null;
+    const { provider: _provider, ...details } = movie;
+    return details;
   }
 
   // ─── SERIES ────────────────────────────────────────────────────────────────
@@ -283,7 +285,6 @@ export class ContentController {
               where: { id },
               include: {
                 category: true,
-                provider: true,
                 seasons: {
                   include: { episodes: true },
                   orderBy: { seasonNumber: 'asc' },
@@ -297,7 +298,8 @@ export class ContentController {
       }
     }
 
-    return series;
+    const { provider: _provider, ...details } = series;
+    return details;
   }
 
   // ─── LIVE TV ───────────────────────────────────────────────────────────────
@@ -334,7 +336,7 @@ export class ContentController {
   async getLiveChannel(@Request() req: any, @Param('id') id: string) {
     return this.prisma.liveChannel.findFirst({
       where: { id, provider: { userId: this.getTargetUserId(req) } },
-      include: { category: true, provider: true },
+      include: { category: true },
     });
   }
 
