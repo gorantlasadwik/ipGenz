@@ -3,7 +3,12 @@ import { createDecoder, getDecoder, readMedia, type Decoder, type MediaInfo, typ
 
 type Status = 'loading' | 'live' | 'buffering' | 'reconnecting' | 'stopped' | 'error'
 
-export function useLive(source: string) {
+export function useLive(source: string, recording = false) {
+  const [paused, setPaused] = useState(false)
+  const pauseRef = useRef(false)
+  const pendingSeek = useRef<Promise<void> | null>(null)
+  const [position, setPosition] = useState(0)
+  const [duration, setDuration] = useState(0)
   const host = useRef<HTMLDivElement>(null)
   const active = useRef<Decoder | null>(null)
   const preferred = useRef<{ audio?: number; captions?: number }>({})
@@ -40,6 +45,11 @@ export function useLive(source: string) {
     async function start() {
       if (disposed) return
       setMedia(undefined)
+      pauseRef.current = false
+      pendingSeek.current = null
+      setPaused(false)
+      setPosition(0)
+      setDuration(0)
       setMessage('')
       setSuspended(false)
       setSwitching(false)
@@ -92,12 +102,16 @@ export function useLive(source: string) {
       const monitor = setInterval(() => {
         if (closed) return
         const now = Date.now()
-        if (document.hidden || (ready && player?.isSuspended())) {
+        if (pauseRef.current || document.hidden || (ready && player?.isSuspended())) {
           progress = now
           return
         }
         if (ready && player) {
           const current = player.currentTime
+          if (recording) {
+            setPosition(Math.max(0, Number(current) / 1000))
+            setDuration(Math.max(0, Number(player.getDuration()) / 1000))
+          }
           if (current !== clock) {
             clock = current
             progress = now
@@ -121,7 +135,7 @@ export function useLive(source: string) {
         const sample = url.origin === location.origin && /^\/demo\/channel(?:-low)?\.ts$/.test(url.pathname)
         session.on('ended', () => {
           if (closed) return
-          if (!sample) return fail('The provider ended this broadcast.', false)
+          if (!recording && !sample) return fail('The provider ended this broadcast.', false)
           release()
           setMedia(undefined)
           setStatus('stopped')
@@ -131,7 +145,7 @@ export function useLive(source: string) {
         const format = url.searchParams.get('output')?.toLowerCase()
         const ext = format === 'm3u8' || format === 'hls' ? 'm3u8' : undefined
         await session.load(url.href, {
-          isLive: !sample, ...(ext && { ext }), http: { referrerPolicy: 'no-referrer' },
+          isLive: !recording && !sample, ...(ext && { ext }), http: { referrerPolicy: 'no-referrer' },
           ioLoaderOptions: { retryCount: 2 },
         })
         if (closed) return
@@ -163,7 +177,38 @@ export function useLive(source: string) {
       clearTimeout(retry)
       release()
     }
-  }, [source, running, generation])
+  }, [source, running, generation, recording])
+
+  async function togglePause() {
+    const player = active.current
+    if (!player || !recording) return
+    const next = !pauseRef.current
+    try {
+      // The decoder cannot resume until the seek has drained its buffers.
+      if (pendingSeek.current) await pendingSeek.current
+      if (active.current !== player) return
+      setMessage('')
+      if (next) await player.pause()
+      else await player.play()
+      if (active.current !== player) return
+      pauseRef.current = next
+      setPaused(next)
+    } catch {
+      if (active.current === player) setMessage('Playback could not be paused or resumed.')
+    }
+  }
+
+  function seek(seconds: number) {
+    if (!recording || !active.current || !duration) return
+    setPosition(seconds)
+    const player = active.current
+    const task = player.seek(BigInt(Math.round(seconds * 1000))).catch(() => {
+      if (active.current === player) setMessage('This source cannot seek.')
+    }).finally(() => {
+      if (pendingSeek.current === task) pendingSeek.current = null
+    })
+    pendingSeek.current = task
+  }
 
   async function select(kind: TrackKind, id: number) {
     const player = active.current
@@ -221,5 +266,5 @@ export function useLive(source: string) {
     }
   }
 
-  return { host, status, message, media, switching, select, volume, setVolume, suspended, enableAudio, restart, stop }
+  return { paused, togglePause, position, duration, seek, host, status, message, media, switching, select, volume, setVolume, suspended, enableAudio, restart, stop }
 }

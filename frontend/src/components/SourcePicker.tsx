@@ -51,7 +51,7 @@ export function SourcePicker({ kind, id, children }: Props) {
                   </span>}
                   {source.streamUrl?.startsWith('http:') && location.protocol === 'https:' &&
                     !['localhost', '127.0.0.1'].includes(new URL(source.streamUrl).hostname) && (
-                    <span className="mt-1 block text-xs text-amber-300">HTTP source · Choose an HTTPS stream for this browser</span>
+                    <span className="mt-1 block text-xs text-amber-300">HTTP source · Requires the local player extension</span>
                   )}
                 </span>
                 <ChevronRight size={18} className="shrink-0 text-zinc-400" />

@@ -8,7 +8,8 @@ import { Play, Heart, Clock, ArrowLeft, Tv } from "lucide-react"
 import Link from "next/link"
 import { api, isDemoUser } from "@/lib/api"
 import { VodPlayer } from "@/components/VodPlayer"
-import { VideoPlayer } from "@/components/VideoPlayer"
+import { LiveEngine } from "@/components/LiveEngine"
+import { LocalMedia } from "@/components/LocalMedia"
 
 export default function MovieDetailPage() {
   const { id } = useParams<{ id: string }>()
@@ -95,43 +96,35 @@ function MovieView({ id, local }: { id: string; local?: CatalogItem }) {
   if (isPlaying === 'vod') {
     return (
       <div className="fixed inset-0 z-50 bg-black flex flex-col justify-center items-center">
-        <VodPlayer 
-          src={movie.streamUrl || api.streamMovieUrl(movie.id)}
-          rawUrl={movie.streamUrl}
-          contentType="MOVIE"
-          contentId={movie.id}
-          title={movie.name}
-          subtitle={movie.category?.name || "Movie"}
-          durationSec={movie.duration}
-          onClose={() => setIsPlaying(false)}
-        />
+        <LocalMedia source={movie.streamUrl || api.streamMovieUrl(movie.id)} onClose={() => setIsPlaying(false)}>
+          {url => (
+            <VodPlayer
+              src={url}
+              rawUrl={url}
+              contentType="MOVIE"
+              contentId={movie.id}
+              title={movie.name}
+              subtitle={movie.category?.name || "Movie"}
+              durationSec={movie.duration}
+              onClose={() => setIsPlaying(false)}
+            />
+          )}
+        </LocalMedia>
       </div>
     )
   }
 
   if (isPlaying === 'live') {
-    const videoJsOptions = {
-      autoplay: true,
-      controls: true,
-      responsive: true,
-      fluid: true,
-      sources: [{
-        src: movie.streamUrl || api.streamMovieUrl(movie.id),
-        type: 'video/mp4'
-      }]
-    };
     return (
-      <div className="fixed inset-0 z-50 bg-black flex flex-col">
-        <div className="p-4 flex justify-between items-center bg-gradient-to-b from-black/80 to-transparent absolute top-0 left-0 right-0 z-10">
-          <h3 className="text-white font-bold ml-2">{movie.name}</h3>
-          <button onClick={() => setIsPlaying(false)} className="text-white hover:text-primary p-2 bg-black/50 rounded-full transition">
-            <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
-          </button>
+      <div className="fixed inset-0 z-50 flex flex-col bg-black">
+        <div className="flex shrink-0 items-center gap-4 px-5 py-3 text-white">
+          <button onClick={() => setIsPlaying(false)} className="flex items-center gap-2"><ArrowLeft size={18} /> Back</button>
+          <span className="truncate text-sm text-zinc-300">{movie.name}</span>
         </div>
-        <div className="flex-1 mt-16 px-4 pb-4">
-          <div className="w-full h-full max-w-6xl mx-auto rounded-xl overflow-hidden bg-black/50 flex items-center justify-center">
-            <VideoPlayer options={videoJsOptions} />
-          </div>
+        <div className="min-h-0 flex-1">
+          <LocalMedia source={movie.streamUrl || api.streamMovieUrl(movie.id)}>
+            {url => <LiveEngine source={url} channelName={movie.name} recording />}
+          </LocalMedia>
         </div>
       </div>
     )
@@ -148,8 +141,8 @@ function MovieView({ id, local }: { id: string; local?: CatalogItem }) {
               <div className="text-sm text-white/60">Optimized for movies and series, supports resuming, subtitles, and standard codecs.</div>
             </button>
             <button onClick={() => setIsPlaying('live')} className="bg-white/5 hover:bg-white/10 p-4 rounded-lg text-left transition border border-white/10 hover:border-white/30">
-              <div className="font-bold text-white mb-1 flex items-center gap-2"><Tv size={18} /> Live TV Player (Advanced)</div>
-              <div className="text-sm text-white/60">Uses the live TV engine. Better for complex audio/video codecs or direct streams.</div>
+              <div className="font-bold text-white mb-1 flex items-center gap-2"><Tv size={18} /> Advanced player</div>
+              <div className="text-sm text-white/60">Decode more video and audio formats on this device, including HEVC and Dolby Digital Plus.</div>
             </button>
           </div>
           <button onClick={() => setIsPlaying(false)} className="mt-6 w-full py-3 text-white/50 hover:text-white transition font-medium">Cancel</button>

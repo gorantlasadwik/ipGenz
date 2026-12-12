@@ -121,7 +121,7 @@
   .top { padding: 10px 14px 24px; }
   .top strong { font-size: 13px; }
   .bar { padding: 24px 5px 4px; gap: 0; }
-  .bar input { display: none; }
+  .bar input[aria-label="Volume"] { display: none; }
   .bar button { width: 36px; height: 38px; }
   .bar svg { max-width: 18px; }
   .bar .live { margin: 0; padding: 0 3px; gap: 4px; }

@@ -247,7 +247,7 @@ export default function ProvidersPage() {
 
               {usesHttp ? (
                 <div className="space-y-3 rounded-xl border border-amber-400/25 bg-amber-400/5 p-4 text-sm text-amber-100">
-                  <p id="http-notice">HTTP sends your login or playlist link to the provider without encryption. Catalog sync can work, but this HTTPS site can’t play HTTP-only streams directly.</p>
+                  <p id="http-notice">HTTP sends your login or playlist link to the provider without encryption. For HTTP streams, install the ipGenz Local Player extension in Chrome or Edge.</p>
                   <label className="flex cursor-pointer items-center gap-3 font-semibold">
                     <input type="checkbox" className="size-4 shrink-0" checked={allowHttp} aria-describedby="http-notice"
                       onChange={e => setAllowHttp(e.target.checked)} />

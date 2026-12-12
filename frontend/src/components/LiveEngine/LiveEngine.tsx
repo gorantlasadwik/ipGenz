@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
 import { AudioLines, Captions, Check, ChevronLeft, ChevronRight, CircleAlert, Expand, Maximize,
-  Minimize, Monitor, PictureInPicture2, Play, Radio, RotateCw, Settings2, Square, Volume2, VolumeX, X } from 'lucide-react'
+  Minimize, Monitor, PictureInPicture2, Pause, Play, Radio, RotateCw, Settings2, Square, Volume2, VolumeX, X } from 'lucide-react'
 import { useLive } from './useLive'
 import type { TrackKind } from './decoder'
 import styles from './player.module.css'
@@ -11,8 +11,13 @@ const ratios = ['Fit', 'Zoom', 'Stretch', '16:9', '4:3'] as const
 const titles = { settings: 'Playback', audio: 'Audio', quality: 'Quality', captions: 'Captions', frame: 'Picture size' }
 type Menu = keyof typeof titles
 
-export function LiveEngine({ source, channelName }: { source: string; channelName: string }) {
-  const live = useLive(source)
+export function LiveEngine({ source, channelName, recording = false }: { source: string; channelName: string; recording?: boolean }) {
+  const live = useLive(source, recording)
+  function action() {
+    if (status === 'stopped' || status === 'error') live.restart()
+    else if (recording) void live.togglePause()
+    else live.stop()
+  }
   const { media, status, host } = live
   const root = useRef<HTMLDivElement>(null)
   const lastVolume = useRef(1)
@@ -25,7 +30,7 @@ export function LiveEngine({ source, channelName }: { source: string; channelNam
   const [pip, setPip] = useState(false)
   const [notice, setNotice] = useState('')
   const stopped = status === 'stopped' || status === 'error'
-  const visible = controls || !!menu || status !== 'live' || live.suspended
+  const visible = controls || live.paused || !!menu || status !== 'live' || live.suspended
 
   function wake() {
     setControls(true)
@@ -135,7 +140,7 @@ export function LiveEngine({ source, channelName }: { source: string; channelNam
       case 'm': mute(); break
       case 'arrowup': live.setVolume(live.volume + 0.05); break
       case 'arrowdown': live.setVolume(live.volume - 0.05); break
-      case ' ': if (!event.repeat) { if (stopped) live.restart(); else live.stop() } break
+      case ' ': if (!event.repeat) { action() } break
       default: return
     }
     event.preventDefault()
@@ -151,7 +156,7 @@ export function LiveEngine({ source, channelName }: { source: string; channelNam
   const options = menu && menu !== 'frame' && menu !== 'settings' && media ? media[menu] : undefined
 
   return (
-    <div ref={root} role="region" aria-label={channelName + ' live player'} tabIndex={0}
+    <div ref={root} role="region" aria-label={channelName + (recording ? ' player' : ' live player')} tabIndex={0}
       className={styles.player} data-visible={visible} onPointerMove={wake} onFocus={wake} onKeyDown={keyDown}>
       <div ref={host} className={styles.surface} />
       <div className={styles.touch} onDoubleClick={toggleFullscreen}
@@ -161,7 +166,7 @@ export function LiveEngine({ source, channelName }: { source: string; channelNam
         <div className={styles.state} role="status">
           {stopped ? <>
             {status === 'error' && <><CircleAlert size={26} /><p>{live.message}</p></>}
-            <button onClick={live.restart}><Play size={16} fill="currentColor" />{status === 'error' ? 'Try again' : 'Play live'}</button>
+            <button onClick={live.restart}><Play size={16} fill="currentColor" />{status === 'error' ? 'Try again' : recording ? 'Replay' : 'Play live'}</button>
           </> : <><span className={styles.spinner} />
             {status === 'buffering' ? 'Buffering' : status === 'reconnecting' ? 'Reconnecting' : 'Tuning in'}</>}
         </div>
@@ -205,13 +210,17 @@ export function LiveEngine({ source, channelName }: { source: string; channelNam
       )}
 
       <div className={styles.bar}>
-        <button title={stopped ? 'Play live' : 'Stop playback'} onClick={() => { setMenu(undefined); if (stopped) live.restart(); else live.stop() }}>
-          {stopped ? <Play fill="currentColor" /> : <Square size={16} fill="currentColor" />}</button>
+        <button title={recording ? (stopped || live.paused ? 'Play' : 'Pause') : stopped ? 'Play live' : 'Stop playback'} onClick={() => { setMenu(undefined); action() }}>
+          {stopped || live.paused ? <Play fill="currentColor" /> : recording ? <Pause fill="currentColor" /> : <Square size={16} fill="currentColor" />}</button>
         <button title={audioLabel} onClick={mute}>{muted ? <VolumeX /> : <Volume2 />}</button>
         <input aria-label="Volume" type="range" min="0" max="1" step="0.01" value={muted ? 0 : live.volume}
           onChange={e => { if (live.suspended) void live.enableAudio(); live.setVolume(Number(e.target.value)) }} />
-        {status === 'live' && <button className={styles.live} title="Jump to live edge" onClick={live.restart}><Radio /> LIVE</button>}
-        <div className={styles.spacer} />
+        {recording && live.duration > 0 && (
+          <input type="range" aria-label="Seek" min={0} max={live.duration} step={1} value={Math.min(live.position, live.duration)}
+            style={{ flex: 1, minWidth: 40, margin: '0 12px' }} onChange={event => live.seek(Number(event.target.value))} />
+        )}
+        {!recording && status === 'live' && <button className={styles.live} title="Jump to live edge" onClick={live.restart}><Radio /> LIVE</button>}
+        {(!recording || !live.duration) && <div className={styles.spacer} />}
         {media && media.audio.tracks.length > 1 && <button title="Audio tracks" aria-expanded={menu === 'audio'}
           onClick={() => setMenu(menu === 'audio' ? undefined : 'audio')}><AudioLines /></button>}
         {!!media?.captions.tracks.length && <button title="Captions" aria-expanded={menu === 'captions'}

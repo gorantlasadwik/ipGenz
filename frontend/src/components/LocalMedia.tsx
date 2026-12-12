@@ -1,0 +1,174 @@
+'use client'
+
+import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { Download, RotateCw } from 'lucide-react'
+
+const extension = 'chrome-extension://llgghfochmkhcgkmmpnmkbmpbmmbneck'
+const playerSite = 'https://ip-genz.vercel.app'
+const mediaPath = '/__ipgenz_media/'
+
+async function ownerId() {
+  const sw = navigator.serviceWorker
+  if (!sw || location.origin !== playerSite) throw new Error()
+  await sw.register('/ipgenz-media.js')
+  await sw.ready
+  if (!sw.controller) await new Promise<void>((resolve, reject) => {
+    const timer = setTimeout(reject, 5000)
+    sw.addEventListener('controllerchange', () => { clearTimeout(timer); resolve() }, { once: true })
+  })
+  const { port1, port2 } = new MessageChannel()
+  return new Promise<string>((resolve, reject) => {
+    const timer = setTimeout(reject, 5000)
+    port1.onmessage = event => {
+      clearTimeout(timer)
+      port1.close()
+      resolve(event.data)
+    }
+    sw.controller?.postMessage('ipgenz-owner', [port2])
+  })
+}
+
+function mediaSession(frame: Window, owner: string, source: URL) {
+  const session = crypto.randomUUID()
+  const base = location.origin + mediaPath + owner + '/' + session + '/'
+  const files = new Map<string, string>()
+  const names = new Map<string, string>()
+  function register(address: URL) {
+    if (address.origin !== source.origin) throw new Error()
+    const existing = names.get(address.href)
+    if (existing) return base + existing
+    const ext = address.pathname.match(/\.([a-z0-9]{2,8})$/i)?.[1]?.toLowerCase()
+    if (!ext) throw new Error()
+    const key = crypto.randomUUID() + '.' + ext
+    files.set(key, address.href)
+    names.set(address.href, key)
+    // Rolling HLS manifests can generate a new URL every few seconds.
+    if (files.size > 4096) {
+      const oldest = Array.from(files.keys())[1]
+      names.delete(files.get(oldest)!)
+      files.delete(oldest)
+    }
+    return base + key
+  }
+
+  const listener = (event: MessageEvent) => {
+    const { data, ports } = event
+    if (event.source !== navigator.serviceWorker.controller || data?.session !== session ||
+        data.ipgenz !== 'read' || !ports[0]) return
+    const target = ports[0]
+    const url = files.get(data.key)
+    if (!url) return target.postMessage({ error: true })
+    const playlist = data.key.endsWith('.m3u8') && !data.head
+    const request = { ipgenz: 'read', url, head: data.head, range: playlist ? null : data.range }
+    if (!playlist) {
+      frame.postMessage(request, extension, [target])
+      return
+    }
+    const { port1, port2 } = new MessageChannel()
+    target.onmessage = () => port1.postMessage('cancel')
+    port1.onmessage = async ({ data: result }) => {
+      try {
+        if (result.error) throw new Error()
+        const body = new Response(result.body)
+        const manifest = await body.text()
+        if (!manifest.startsWith('#EXTM3U')) throw new Error()
+        const resolve = (path: string) => register(new URL(path, url))
+        const rewritten = manifest.split(/\r?\n/).map(line => {
+          if (!line.trim()) return ''
+          if (!line.startsWith('#')) return resolve(line.trim())
+          return line.replace(/URI="([^"]+)"/g, (_, path) => 'URI="' + resolve(path) + '"')
+        }).join('\n')
+        const stream = new Blob([rewritten]).stream()
+        target.postMessage({ status: 200, headers: { 'content-type': 'application/vnd.apple.mpegurl' }, body: stream }, [stream])
+      } catch {
+        target.postMessage({ error: true })
+      } finally {
+        port1.close()
+        target.close()
+      }
+    }
+    frame.postMessage(request, extension, [port2])
+  }
+  const url = register(source)
+  navigator.serviceWorker.addEventListener('message', listener)
+  return {
+    url,
+    close: () => navigator.serviceWorker.removeEventListener('message', listener),
+  }
+}
+
+type Props = { source: string; onClose?: () => void; children: (url: string) => ReactNode }
+
+export function LocalMedia({ source, children, onClose }: Props) {
+  if (!/^http:\/\//i.test(source) || typeof window === 'undefined' || location.protocol !== 'https:') {
+    return children(source)
+  }
+  return <ExtensionMedia key={source} source={source} onClose={onClose}>{children}</ExtensionMedia>
+}
+
+function ExtensionMedia({ source, children, onClose }: Props) {
+  const frame = useRef<HTMLIFrameElement>(null)
+  const [attempt, setAttempt] = useState(0)
+  const [state, setState] = useState<'checking' | 'missing' | 'permission' | 'error' | 'ready'>('checking')
+  const [url, setUrl] = useState('')
+  useEffect(() => {
+    const element = frame.current!
+    let active = true
+    let session: ReturnType<typeof mediaSession> | undefined
+    const timeout = setTimeout(() => setState('missing'), 2500)
+    const receive = async (event: MessageEvent) => {
+      if (event.origin !== extension || event.source !== element.contentWindow || !event.data?.ipgenz) return
+      clearTimeout(timeout)
+      try {
+        const address = new URL(source)
+        switch (event.data.ipgenz) {
+          case 'hello':
+            element.contentWindow!.postMessage({ ipgenz: 'connect', origin: address.origin }, extension)
+            break
+          case 'permission': setState('permission'); break
+          case 'ready': {
+            const id = await ownerId()
+            if (!active || session) return
+            session = mediaSession(element.contentWindow!, id, address)
+            setUrl(session.url)
+            setState('ready')
+            break
+          }
+          case 'error': setState('error')
+        }
+      } catch {
+        if (active) setState('error')
+      }
+    }
+    window.addEventListener('message', receive)
+    element.src = extension + '/reader.html'
+    return () => {
+      active = false
+      session?.close()
+      clearTimeout(timeout)
+      window.removeEventListener('message', receive)
+    }
+  }, [attempt, source])
+  return (
+    <div className="relative flex h-full w-full items-center justify-center bg-black text-white">
+      <iframe ref={frame} key={attempt} title="ipGenz provider permission" referrerPolicy="no-referrer"
+        className={state === 'permission' ? 'h-48 w-full max-w-md border-0' : 'hidden'} />
+      {state !== 'ready' && onClose && <button onClick={onClose} className="absolute right-3 top-3 rounded-xl bg-zinc-800 px-4 py-2">Close</button>}
+      {state === 'ready' && children(url)}
+      {state === 'checking' && <p role="status">Connecting to the local player…</p>}
+      {(state === 'missing' || state === 'error') && (
+        <div className="max-h-full max-w-md overflow-y-auto px-5 py-4 text-center">
+          <h2 className="mb-2 text-lg font-bold">{state === 'missing' ? 'Play HTTP media on this device' : 'Local player unavailable'}</h2>
+          <p className="mb-4 text-sm leading-6 text-zinc-300">{state === 'missing'
+            ? 'Extract the extension ZIP. In Chrome or Edge, open Extensions, enable Developer mode and choose Load unpacked. Select the extracted folder, then reconnect.'
+            : 'Reload the page and check that the extension and site data are enabled. Choose an HTTPS source if this stream is unsupported.'}</p>
+          <div className="flex flex-wrap items-center justify-center gap-3 text-sm font-semibold">
+            <a href="/ipgenz-local-player.zip" download className="flex items-center gap-2 rounded-xl bg-white px-4 py-3 text-black"><Download size={16} />Get extension</a>
+            <button onClick={() => { setState('checking'); setAttempt(n => n + 1) }}
+              className="flex items-center gap-2 rounded-xl bg-zinc-800 px-4 py-3"><RotateCw size={16} />Reconnect</button>
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}

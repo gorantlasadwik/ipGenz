@@ -7,6 +7,7 @@ import { useParams } from 'next/navigation'
 import { ArrowLeft, Heart } from 'lucide-react'
 import Link from 'next/link'
 import { api } from '@/lib/api'
+import { LocalMedia } from '@/components/LocalMedia'
 import { LiveEngine } from '@/components/LiveEngine'
 
 interface Channel {
@@ -96,7 +97,9 @@ function ChannelView({ id, local }: { id: string; local?: CatalogItem }) {
       {error && <p role="status" className="mb-2 text-sm text-zinc-300">{error}</p>}
       {channel && (
         <div className="mx-auto aspect-video max-h-[calc(100dvh-13rem)] min-h-48 w-full overflow-hidden rounded-xl bg-black ring-1 ring-white/10 sm:rounded-2xl">
-          <LiveEngine source={channel.streamUrl} channelName={channel.name} />
+          <LocalMedia source={channel.streamUrl}>
+            {url => <LiveEngine source={url} channelName={channel.name} />}
+          </LocalMedia>
         </div>
       )}
     </section>

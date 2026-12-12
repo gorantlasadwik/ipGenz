@@ -29,6 +29,9 @@ export interface Decoder {
     ioLoaderOptions: { retryCount: number }
   }): Promise<void>
   play(): Promise<void>
+  pause(): Promise<void>
+  seek(time: bigint): Promise<void>
+  getDuration(): bigint
   resume(): Promise<void>
   isSuspended(): boolean
   isHls(): boolean

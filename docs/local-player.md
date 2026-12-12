@@ -1,0 +1,19 @@
+# ipGenz Local Player
+
+HTTP media on the production site needs a desktop Chrome or Edge extension.
+HTTPS media keeps using the normal player.
+
+1. Download [the extension ZIP](https://ip-genz.vercel.app/ipgenz-local-player.zip) and extract it to a permanent folder. From a source checkout you can use the `extension` directory directly.
+2. Open `chrome://extensions` or `edge://extensions`, enable Developer mode, click **Load unpacked**, and select the folder containing `manifest.json`.
+3. Reload your ipGenz tab, select an HTTP source, and choose **Allow this provider**. Check the hostname before granting browser access. You can revoke access in the extension's site permissions.
+4. For movies or episodes, try **Advanced player** for formats the standard player cannot decode.
+
+HTTP exposes the stream URL and any credentials it contains on the network. Use HTTPS when available. Don't post links or console logs containing credentials.
+
+## How it works
+
+Only the production ipGenz origin can embed the extension reader. The reader requests optional permission for one HTTP hostname at a time. The extension worker reads media without cookies. A service worker on the ipGenz site supplies the player's requests from the open tab, using temporary paths and no persistent media cache. Keep the tab open during playback. No Render or Vercel media relay is used.
+
+Direct MPEG-TS and same-origin HLS with standard media extensions are supported. File playback uses HTTP ranges where available. Streams requiring other domains, redirects to a different origin, custom headers, extensionless endpoints, encrypted manifests or DRM may fail. Codec coverage and performance depend on the browser, device and available WebAssembly decoders.
+
+When changing the extension, update the version in the manifest and rebuild the downloadable ZIP from the contents of the extension folder. Keep the manifest key stable because the site verifies the reader's extension origin. For an unpacked installation, replace the files and click **Reload** on the extensions page.
