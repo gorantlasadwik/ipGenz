@@ -229,6 +229,14 @@ export const api = {
   },
 
   // ─── CONTENT ────────────────────────────────────────────────────────────
+  async catalogPage(kind: 'live' | 'movies' | 'series', after: string) {
+    const query = after ? '?after=' + encodeURIComponent(after) : '';
+    const res = await fetch(`${API_BASE}/content/catalog/${kind}${query}`, { headers: authHeaders() });
+    if (res.status === 404) return null;
+    if (!res.ok) throw new Error('Could not load catalog');
+    return res.json();
+  },
+
   async getMovies(categoryIdOrLimit?: string | number, limit?: number, q?: string) {
     const params = new URLSearchParams();
     if (typeof categoryIdOrLimit === 'string') {
@@ -326,6 +334,14 @@ export const api = {
       body: JSON.stringify({ profileId, contentType, contentId }),
     });
     return res.json();
+  },
+
+  async removeFavorite(id: string) {
+    const res = await fetch(`${API_BASE}/library/favorites/${encodeURIComponent(id)}`, {
+      method: 'DELETE',
+      headers: authHeaders(),
+    });
+    if (!res.ok) throw new Error('Could not remove favorite');
   },
 
   async getWatchLater(profileId: string) {

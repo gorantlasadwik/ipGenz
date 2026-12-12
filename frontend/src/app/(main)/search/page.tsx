@@ -3,7 +3,7 @@
 import { useState, useEffect } from "react"
 import { Search as SearchIcon, Play, Plus } from "lucide-react"
 import Link from "next/link"
-import { api } from "@/lib/api"
+import { searchCatalog } from "@/lib/catalog"
 
 export default function SearchPage() {
   const [query, setQuery] = useState("")
@@ -25,18 +25,21 @@ export default function SearchPage() {
     }
 
     if (query.length < 2) {
+      setLoading(false)
       setResults({ movies: [], series: [], channels: [] })
       return
     }
 
+    let current = true
     const timer = setTimeout(async () => {
       setLoading(true)
-      const data = await api.search(query)
+      const data = await searchCatalog(query).catch(() => ({ movies: [], series: [], channels: [] }))
+      if (!current) return
       setResults(data)
       setLoading(false)
     }, 400) // debounce
 
-    return () => clearTimeout(timer)
+    return () => { current = false; clearTimeout(timer) }
   }, [query])
 
   const hasResults = results.movies.length > 0 || results.series.length > 0 || results.channels.length > 0

@@ -1,142 +1,104 @@
-"use client"
+'use client'
 
-import { useEffect, useState } from "react"
-import { useParams } from "next/navigation"
-import { Heart, ArrowLeft } from "lucide-react"
-import Link from "next/link"
-import { api } from "@/lib/api"
-import { LiveEngine } from "@/components/LiveEngine"
+import { SourcePicker } from "@/components/SourcePicker"
+import type { CatalogItem } from "@/lib/playlists"
+import { useEffect, useState } from 'react'
+import { useParams } from 'next/navigation'
+import { ArrowLeft, Heart } from 'lucide-react'
+import Link from 'next/link'
+import { api } from '@/lib/api'
+import { LiveEngine } from '@/components/LiveEngine'
+
+interface Channel {
+  id: string
+  name: string
+  streamUrl: string
+  category?: { name: string }
+}
+
+interface Favorite {
+  id: string
+  contentId: string
+  contentType: string
+}
 
 export default function LiveChannelPage() {
-  const params = useParams()
-  const [channel, setChannel] = useState<any>(null)
-  const [loading, setLoading] = useState(true)
-  const [isFavorite, setIsFavorite] = useState(false)
+  const { id } = useParams<{ id: string }>()
+  return (
+    <SourcePicker key={id} id={id} kind="live">
+      {(sourceId, local) => <ChannelView key={sourceId} id={sourceId} local={local} />}
+    </SourcePicker>
+  )
+}
+
+function ChannelView({ id, local }: { id: string; local?: CatalogItem }) {
+  const [channel, setChannel] = useState<Channel | null>()
+  const [favorite, setFavorite] = useState<string | null>()
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState('')
 
   useEffect(() => {
-    if (params.id) {
-      api.getLiveChannel(params.id as string).then(ch => {
-        setChannel(ch)
-        setLoading(false)
-      }).catch(() => setLoading(false))
-
-      const profileId = localStorage.getItem("profileId")
-      if (profileId) {
-        api.getFavorites(profileId).then(favs => {
-          const found = favs.some((f: any) => f.contentId === params.id && f.contentType === "CHANNEL")
-          setIsFavorite(found)
-        }).catch(err => console.error(err))
-      }
+    let current = true
+    const details = local ? Promise.resolve(local) : api.getLiveChannel(id)
+    details.then(result => {
+      if (current) setChannel(result)
+    }).catch(() => { if (current) setChannel(null) })
+    const profile = localStorage.getItem('profileId')
+    if (profile && !local) {
+      api.getFavorites(profile).then((items: Favorite[]) => {
+        const item = items.find(f => f.contentId === id && f.contentType === 'CHANNEL')
+        if (current) setFavorite(item?.id ?? null)
+      }).catch(() => { if (current) setError('Could not load favorites.') })
     }
-  }, [params.id])
+    return () => { current = false }
+  }, [id, local])
 
-  const handleFavoriteToggle = async () => {
-    const profileId = localStorage.getItem("profileId")
-    if (!profileId || !channel) return
+  async function toggleFavorite() {
+    const profile = localStorage.getItem('profileId')
+    if (!profile || saving) return
+    setSaving(true)
+    setError('')
     try {
-      await api.addFavorite(profileId, "CHANNEL", channel.id)
-      setIsFavorite(!isFavorite)
-    } catch (err) {
-      console.error(err)
+      if (favorite) {
+        await api.removeFavorite(favorite)
+        setFavorite(null)
+      } else {
+        const item = await api.addFavorite(profile, 'CHANNEL', id)
+        if (!item.id) throw new Error()
+        setFavorite(item.id)
+      }
+    } catch {
+      setError('Could not update favorites.')
+    } finally {
+      setSaving(false)
     }
-  }
-
-  if (loading) {
-    return (
-      <div className="flex items-center justify-center h-full bg-black">
-        <div className="w-12 h-12 border-4 border-primary border-t-transparent rounded-full animate-spin" />
-      </div>
-    )
-  }
-
-  if (!channel) {
-    return (
-      <div className="flex flex-col items-center justify-center h-full bg-black text-center">
-        <h2 className="text-2xl font-bold text-white mb-4">Channel Not Found</h2>
-        <Link href="/live" className="text-primary hover:text-white transition">← Back to Live TV</Link>
-      </div>
-    )
   }
 
   return (
-    <div className="w-full h-full flex flex-col bg-zinc-950 text-white overflow-y-auto pb-12">
-      {/* Top Header Bar */}
-      <div className="p-6 flex items-center justify-between border-b border-white/5 bg-black/40 backdrop-blur-md">
-        <div className="flex items-center gap-4">
-          <Link href="/live" className="p-2 hover:bg-white/10 rounded-full transition">
-            <ArrowLeft size={24} className="text-white" />
-          </Link>
-          <div>
-            <h1 className="text-2xl font-bold text-white tracking-tight">{channel.name}</h1>
-            <div className="flex items-center gap-3 mt-1">
-              <span className="px-2 py-0.5 text-xs font-semibold bg-white/10 rounded-md text-white/80">
-                {channel.category?.name || "Live TV"}
-              </span>
-              <p className="text-sm text-secondary-foreground flex items-center gap-2">
-                <span className="w-2.5 h-2.5 rounded-full bg-red-600 animate-pulse" />
-                LIVE
-              </p>
-            </div>
-          </div>
+    <section className="mx-auto w-full max-w-[1320px] px-3 pb-8 text-white sm:px-8" style={{ fontFamily: 'var(--font-geist-sans), Arial, sans-serif' }}>
+      <header className="flex items-center gap-3 py-3 sm:gap-4 sm:py-5">
+        <Link href="/live" aria-label="Back to Live TV" className="rounded-full bg-white/5 p-3 hover:bg-white/15">
+          <ArrowLeft size={19} />
+        </Link>
+        <div className="min-w-0 flex-1">
+          <p className="truncate text-xs font-medium text-zinc-400">{channel?.category?.name || 'Live TV'}</p>
+          <h1 className="truncate text-lg font-semibold tracking-tight sm:text-2xl">
+            {channel === undefined ? 'Opening channel…' : channel?.name || 'Channel unavailable'}
+          </h1>
         </div>
-
-        <button
-          onClick={handleFavoriteToggle}
-          className={`p-3 rounded-full transition backdrop-blur-md border ${
-            isFavorite
-              ? "bg-primary/20 border-primary text-primary hover:bg-primary/30"
-              : "bg-white/5 border-white/10 text-white/80 hover:bg-white/10 hover:text-white"
-          }`}
-        >
-          <Heart size={20} className={isFavorite ? "fill-current" : ""} />
-        </button>
-      </div>
-
-      {/* ── IPGenZ Live Engine v7 ── */}
-      <div className="px-6 mt-6 max-w-6xl w-full mx-auto">
-        <div className="aspect-video w-full rounded-2xl overflow-hidden shadow-2xl border border-white/10 bg-black">
-          <LiveEngine
-            channelId={channel.id}
-            channelName={channel.name}
-            autoplay={true}
-          />
+        {channel && favorite !== undefined && (
+          <button aria-label={favorite ? 'Remove from favorites' : 'Add to favorites'} aria-pressed={!!favorite}
+            disabled={saving} onClick={toggleFavorite} className="rounded-full bg-white/5 p-3 hover:bg-white/15 disabled:opacity-50">
+            <Heart size={20} className={favorite ? 'fill-red-500 text-red-500' : ''} />
+          </button>
+        )}
+      </header>
+      {error && <p role="status" className="mb-2 text-sm text-zinc-300">{error}</p>}
+      {channel && (
+        <div className="mx-auto aspect-video max-h-[calc(100dvh-13rem)] min-h-48 w-full overflow-hidden rounded-xl bg-black ring-1 ring-white/10 sm:rounded-2xl">
+          <LiveEngine source={channel.streamUrl} channelName={channel.name} />
         </div>
-      </div>
-
-      {/* Info & Metadata Section */}
-      <div className="px-6 mt-8 max-w-6xl w-full mx-auto grid grid-cols-1 md:grid-cols-3 gap-6">
-        <div className="col-span-2 bg-zinc-900/40 border border-white/5 p-6 rounded-2xl backdrop-blur-md">
-          <h2 className="font-bold text-xl mb-3 flex items-center gap-2">
-            <span className="w-2 h-2 rounded-full bg-primary" />
-            Currently Streaming
-          </h2>
-          <p className="text-white/70 text-base leading-relaxed">
-            Live broadcast of {channel.name}. EPG metadata and schedule information will automatically display here once synced with EPG XMLTV source.
-          </p>
-        </div>
-
-        <div className="bg-zinc-900/40 border border-white/5 p-6 rounded-2xl backdrop-blur-md flex flex-col justify-between">
-          <div>
-            <h2 className="font-bold text-xl mb-4 text-white">Up Next</h2>
-            <div className="space-y-4">
-              <div className="flex items-start gap-4 text-sm text-white/60">
-                <span className="font-mono text-white/90 font-semibold">18:00</span>
-                <div>
-                  <p className="font-medium text-white/95">Evening News Broadcast</p>
-                  <p className="text-xs text-white/40">Duration: 60 min</p>
-                </div>
-              </div>
-              <div className="flex items-start gap-4 text-sm text-white/60">
-                <span className="font-mono text-white/90 font-semibold">19:00</span>
-                <div>
-                  <p className="font-medium text-white/95">Prime Time Program</p>
-                  <p className="text-xs text-white/40">Duration: 120 min</p>
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
-      </div>
-    </div>
+      )}
+    </section>
   )
 }

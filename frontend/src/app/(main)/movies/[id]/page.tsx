@@ -1,5 +1,7 @@
 "use client"
 
+import { SourcePicker } from "@/components/SourcePicker"
+import type { CatalogItem } from "@/lib/playlists"
 import { useEffect, useState } from "react"
 import { useParams } from "next/navigation"
 import { Play, Heart, Clock, ArrowLeft, Tv } from "lucide-react"
@@ -9,7 +11,15 @@ import { VodPlayer } from "@/components/VodPlayer"
 import { VideoPlayer } from "@/components/VideoPlayer"
 
 export default function MovieDetailPage() {
-  const params = useParams()
+  const { id } = useParams<{ id: string }>()
+  return (
+    <SourcePicker key={id} id={id} kind="movies">
+      {(sourceId, local) => <MovieView key={sourceId} id={sourceId} local={local} />}
+    </SourcePicker>
+  )
+}
+
+function MovieView({ id, local }: { id: string; local?: CatalogItem }) {
   const [movie, setMovie] = useState<any>(null)
   const [loading, setLoading] = useState(true)
   const [isPlaying, setIsPlaying] = useState<any>(false)
@@ -19,28 +29,29 @@ export default function MovieDetailPage() {
 
   useEffect(() => {
     setIsDemo(isDemoUser())
-    if (params.id) {
-      api.getMovie(params.id as string).then(data => {
+    if (id) {
+      const details = local ? Promise.resolve(local) : api.getMovie(id)
+      details.then(data => {
         setMovie(data)
         setLoading(false)
       }).catch(() => setLoading(false))
 
       const profileId = localStorage.getItem("profileId")
-      if (profileId) {
+      if (profileId && !local) {
         // Check favorite status
         api.getFavorites(profileId).then(favs => {
-          const found = favs.some((f: any) => f.contentId === params.id && f.contentType === "MOVIE")
+          const found = favs.some((f: any) => f.contentId === id && f.contentType === "MOVIE")
           setIsFavorite(found)
         }).catch(err => console.error(err))
 
         // Check watch later status
         api.getWatchLater(profileId).then(wl => {
-          const found = wl.some((w: any) => w.contentId === params.id && w.contentType === "MOVIE")
+          const found = wl.some((w: any) => w.contentId === id && w.contentType === "MOVIE")
           setIsWatchLater(found)
         }).catch(err => console.error(err))
       }
     }
-  }, [params.id])
+  }, [id, local])
 
   const handleFavoriteToggle = async () => {
     const profileId = localStorage.getItem("profileId")
@@ -85,7 +96,7 @@ export default function MovieDetailPage() {
     return (
       <div className="fixed inset-0 z-50 bg-black flex flex-col justify-center items-center">
         <VodPlayer 
-          src={api.streamMovieUrl(movie.id)}
+          src={movie.streamUrl || api.streamMovieUrl(movie.id)}
           rawUrl={movie.streamUrl}
           contentType="MOVIE"
           contentId={movie.id}
@@ -105,7 +116,7 @@ export default function MovieDetailPage() {
       responsive: true,
       fluid: true,
       sources: [{
-        src: api.streamMovieUrl(movie.id),
+        src: movie.streamUrl || api.streamMovieUrl(movie.id),
         type: 'video/mp4'
       }]
     };
@@ -206,7 +217,7 @@ export default function MovieDetailPage() {
 
           <div className="flex flex-wrap items-center gap-4 mt-2">
             <button 
-              onClick={() => setIsPlaying('selection')}
+              onClick={() => setIsPlaying(local ? 'vod' : 'selection')}
               className="bg-[#e5e5e5] text-black px-6 py-3 rounded-md font-bold text-[15px] hover:bg-white transition flex items-center gap-3"
             >
               <div className="bg-white rounded-full p-1.5 flex items-center justify-center shadow-sm">
@@ -215,7 +226,7 @@ export default function MovieDetailPage() {
               Play
             </button>
 
-            <button 
+            {!local && <button
               onClick={handleFavoriteToggle}
               disabled={isDemo}
               className={`px-6 py-3 rounded-md font-medium text-[15px] transition flex items-center gap-2 ${
@@ -227,9 +238,9 @@ export default function MovieDetailPage() {
             >
               {isFavorite ? <Heart className="w-5 h-5 fill-current" /> : <span className="text-xl leading-none mr-1">+</span>} 
               {isFavorite ? "Favorited" : "Add to favorites"}
-            </button>
+            </button>}
 
-            <a 
+            {!local && <a
               href={api.downloadMovieUrl(movie.id)}
               download
               onClick={async (e) => {
@@ -245,7 +256,7 @@ export default function MovieDetailPage() {
             >
               <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
               Download
-            </a>
+            </a>}
           </div>
         </div>
       </div>

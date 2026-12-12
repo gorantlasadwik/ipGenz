@@ -4,6 +4,7 @@ import { useEffect, useState, useRef } from "react"
 import { Play, Plus, ChevronLeft, ChevronRight } from "lucide-react"
 import Link from "next/link"
 import { api } from "@/lib/api"
+import { homeShelf } from "@/lib/catalog"
 
 export default function HomePage() {
   const [movies, setMovies] = useState<any[]>([])
@@ -15,12 +16,16 @@ export default function HomePage() {
   useEffect(() => {
     const profileId = localStorage.getItem("profileId");
     Promise.all([
-      profileId ? api.getRecommendations(profileId) : Promise.resolve({ recommendedMovies: [], recommendedSeries: [] }),
-      api.getLiveChannels(),
-      profileId ? api.getContinueWatching(profileId) : Promise.resolve([])
-    ]).then(([recs, c, cw]) => {
-      setMovies(recs.recommendedMovies || [])
-      setSeries(recs.recommendedSeries || [])
+      (profileId ? api.getRecommendations(profileId) : Promise.resolve(null)).catch(() => null),
+      homeShelf('live', []),
+      profileId ? api.getContinueWatching(profileId).catch(() => []) : Promise.resolve([])
+    ]).then(async ([recs, c, cw]) => {
+      const [films, shows] = await Promise.all([
+        homeShelf('movies', recs?.recommendedMovies || []),
+        homeShelf('series', recs?.recommendedSeries || []),
+      ])
+      setMovies(films)
+      setSeries(shows)
       setChannels(c.slice(0, 15))
       setContinueWatching(cw || [])
       setLoading(false)
@@ -84,8 +89,7 @@ export default function HomePage() {
             
             <div className="flex items-center gap-4 text-white/90 text-xs md:text-sm font-semibold mb-6 md:mb-8">
               {featured.category?.name && <span>{featured.category.name}</span>}
-              <span className="text-green-400">98% Match</span>
-              <span>2024</span>
+              {featured.year && <span>{featured.year}</span>}
             </div>
 
             <div className="flex items-center gap-3 md:gap-4">

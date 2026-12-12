@@ -185,6 +185,7 @@ export const VodPlayer: React.FC<VodPlayerProps> = ({
 
   // 2.5 Fetch Backend Stream Info for Audio tracks
   useEffect(() => {
+    if (src === rawUrl) return
     const fetchInfo = async () => {
       let info;
       if (contentType === 'MOVIE') {
@@ -202,12 +203,12 @@ export const VodPlayer: React.FC<VodPlayerProps> = ({
       }
     };
     fetchInfo();
-  }, [contentId, contentType]);
+  }, [contentId, contentType, src, rawUrl]);
 
   // 3. Load Continue Watching Position from API
   useEffect(() => {
     const profileId = localStorage.getItem('profileId')
-    if (!profileId) return
+    if (!profileId || contentId.startsWith('local-')) return
 
     api.getContinueWatching(profileId).then(items => {
       const match = items.find((item: any) => item.contentId === contentId)
@@ -239,7 +240,6 @@ export const VodPlayer: React.FC<VodPlayerProps> = ({
     }
 
     const playType = getPlaybackType(rawUrl, actualSrc, isTranscoding)
-    console.log(`Initial playback engine selection for rawUrl=${rawUrl || 'none'}, actualSrc=${actualSrc}: ${playType}`)
 
     if (playType === 'shaka') {
       if (!shakaLoaded || !(window as any).shaka) {
@@ -334,7 +334,7 @@ export const VodPlayer: React.FC<VodPlayerProps> = ({
   // 5. Setup periodic sync for continue watching position
   useEffect(() => {
     const profileId = localStorage.getItem('profileId')
-    if (!profileId) return
+    if (!profileId || contentId.startsWith('local-')) return
 
     progressIntervalRef.current = setInterval(() => {
       if (videoRef.current && videoRef.current.currentTime > 0) {
@@ -424,7 +424,7 @@ export const VodPlayer: React.FC<VodPlayerProps> = ({
       videoRef.current.pause()
       // Save position instantly when pausing
       const profileId = localStorage.getItem('profileId')
-      if (profileId) {
+      if (profileId && !contentId.startsWith('local-')) {
         api.upsertContinueWatching({
           profileId,
           contentType: contentType === 'MOVIE' ? 'MOVIE' : 'EPISODE',
@@ -835,6 +835,7 @@ export const VodPlayer: React.FC<VodPlayerProps> = ({
             setLocalDuration(videoRef.current.duration)
           }
         }}
+        autoPlay={src === rawUrl && !resumePrompt.show}
         onPlay={() => setIsPlaying(true)}
         onPause={() => setIsPlaying(false)}
         onClick={handlePlayPause}
@@ -936,7 +937,7 @@ export const VodPlayer: React.FC<VodPlayerProps> = ({
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
+          {!contentId.startsWith('local-') && <div className="flex items-center gap-2">
             <button 
               onClick={handleFavoriteToggle} 
               className="p-2.5 bg-white/5 border border-white/10 text-zinc-300 hover:text-white rounded-full transition shadow-lg"
@@ -951,7 +952,7 @@ export const VodPlayer: React.FC<VodPlayerProps> = ({
             >
               <Clock size={16} />
             </button>
-          </div>
+          </div>}
         </div>
 
         {/* Center Control Overlays */}
@@ -1265,7 +1266,7 @@ export const VodPlayer: React.FC<VodPlayerProps> = ({
             </div>
             <div className="flex justify-between border-b border-white/5 pb-1">
               <span className="text-zinc-500">Stream Url:</span>
-              <span className="truncate max-w-[200px]" title={src}>{src}</span>
+              <span>{src === rawUrl ? "Direct source" : "Provider stream"}</span>
             </div>
             {!isFallback && shakaPlayerRef.current && (
               <>

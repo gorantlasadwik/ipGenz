@@ -3,16 +3,7 @@
 import { useEffect, useState, useRef } from "react"
 import { Play, Search, Star, Film, ChevronDown, SlidersHorizontal, Plus, X } from "lucide-react"
 import Link from "next/link"
-import { api } from "@/lib/api"
-
-interface Movie {
-  id: string
-  name: string
-  poster?: string
-  rating?: number
-  year?: number
-  category?: { name: string }
-}
+import { catalog, matches, type Title } from "@/lib/catalog"
 
 interface Category {
   id: string
@@ -21,7 +12,9 @@ interface Category {
 }
 
 export default function MoviesPage() {
-  const [movies, setMovies] = useState<Movie[]>([])
+  const [index, setIndex] = useState<Awaited<ReturnType<typeof catalog>>>()
+  const [pageSize, setPageSize] = useState(100)
+  const [loadError, setLoadError] = useState(false)
   const [categories, setCategories] = useState<Category[]>([])
   const [activeCategory, setActiveCategory] = useState<Category | null>(null)
   const [categoriesLoaded, setCategoriesLoaded] = useState(false)
@@ -31,27 +24,24 @@ export default function MoviesPage() {
   const [sortBy, setSortBy] = useState("name-asc")
   const [showSortDropdown, setShowSortDropdown] = useState(false)
   const [loading, setLoading] = useState(true)
-  const [loadingMovies, setLoadingMovies] = useState(false)
+
   const [showCategories, setShowCategories] = useState(false)
   const gridContainerRef = useRef<HTMLDivElement>(null)
   const isFirstLoadRef = useRef(true)
 
 
-  const [providers, setProviders] = useState<any[]>([])
-
-  // Fetch categories on mount
   useEffect(() => {
-    Promise.all([
-      api.getProviders().catch(() => []),
-      api.getMovieCategories().catch(() => [])
-    ]).then(([provs, cats]) => {
-      setProviders(provs)
+    let current = true
+    catalog("movies").then(result => {
+      if (!current) return
+      setIndex(result)
+      const cats = result.categoryList
       setCategories(cats)
       // Restore selected category on mount
       if (typeof window !== 'undefined') {
         const savedCatId = sessionStorage.getItem('lastActiveMovieCategoryId')
         if (savedCatId && savedCatId !== 'all') {
-          const found = cats.find((c: any) => c.id === savedCatId)
+          const found = cats.find(c => c.id === savedCatId)
           if (found) {
             setActiveCategory(found)
           }
@@ -62,10 +52,13 @@ export default function MoviesPage() {
         }
       }
       setCategoriesLoaded(true)
-    }).catch(err => {
-      console.error("Error fetching movie categories:", err)
-      setCategoriesLoaded(true)
+    }).catch(() => {
+      if (current) {
+        setLoadError(true)
+        setLoading(false)
+      }
     })
+    return () => { current = false }
   }, [])
 
   // Debounce the search query
@@ -77,41 +70,22 @@ export default function MoviesPage() {
     return () => clearTimeout(timer)
   }, [moviesQuery])
 
-  // Fetch movies when activeCategory or debounced query changes, but only after categories are loaded/restored
   useEffect(() => {
     if (!categoriesLoaded) return
-
-    setLoadingMovies(true)
-    const categoryId = activeCategory ? activeCategory.id : undefined
-    // For 'All', limit is 200. For specific categories, limit is 500.
-    const limit = activeCategory ? 500 : 200
-    api.getMovies(categoryId, limit, debouncedMoviesQuery).then(data => {
-      setMovies(data)
-      setLoadingMovies(false)
-      setLoading(false)
-
-      // Restore scroll position after movies are loaded for the first time
-      if (isFirstLoadRef.current) {
-        isFirstLoadRef.current = false
-        if (typeof window !== 'undefined') {
-          const savedScroll = sessionStorage.getItem('moviesScrollTop')
-          if (savedScroll && gridContainerRef.current) {
-            setTimeout(() => {
-              if (gridContainerRef.current) {
-                gridContainerRef.current.scrollTop = parseInt(savedScroll)
-              }
-            }, 100)
-          }
-        }
+    setLoading(false)
+    if (isFirstLoadRef.current) {
+      isFirstLoadRef.current = false
+      const saved = Number(sessionStorage.getItem("moviesScrollTop"))
+      if (saved > 0) {
+        setPageSize(Math.max(100, Number(sessionStorage.getItem("moviesScrollTopLimit")) || 100))
+        const task = setTimeout(() => { if (gridContainerRef.current) gridContainerRef.current.scrollTop = saved }, 100)
+        return () => clearTimeout(task)
       }
-    }).catch(err => {
-      console.error("Error fetching movies:", err)
-      setLoadingMovies(false)
-      setLoading(false)
-    })
-  }, [activeCategory, categoriesLoaded, debouncedMoviesQuery])
+    }
+  }, [categoriesLoaded])
 
   const handleSelectCategory = (cat: Category | null) => {
+    setPageSize(100)
     setActiveCategory(cat)
     setMoviesQuery("") // Reset query on category change
     if (typeof window !== 'undefined') {
@@ -127,7 +101,9 @@ export default function MoviesPage() {
     }
   }
 
-  const totalMoviesCount = categories.reduce((sum, cat) => sum + (cat._count?.movies || 0), 0)
+  const totalMoviesCount = index?.all.length ?? 0
+  const category = activeCategory && index ? Array.from(index.categories.values()).find(c => c.id === activeCategory.id) : null
+  const movies: Title[] = category ? Array.from(category.titles) : index?.all || []
 
   // Filter categories based on search query
   const filteredCategories = categories.filter(cat =>
@@ -136,7 +112,7 @@ export default function MoviesPage() {
 
   // Filter and sort movies client-side
   const processedMovies = movies
-    .filter(movie => movie.name.toLowerCase().includes(moviesQuery.toLowerCase()))
+    .filter(item => matches(item, debouncedMoviesQuery))
     .sort((a, b) => {
       if (sortBy === "name-asc") return a.name.localeCompare(b.name)
       if (sortBy === "name-desc") return b.name.localeCompare(a.name)
@@ -154,14 +130,15 @@ export default function MoviesPage() {
     )
   }
 
-  if (!loading && providers.length === 0) {
+  if (loadError) return <p role="alert" className="p-10 text-center">Could not load the catalog. Refresh to try again.</p>
+  if (!loading && totalMoviesCount === 0) {
     return (
       <div className="flex-1 flex flex-col items-center justify-center bg-black text-white min-h-[60vh] p-8 w-full">
         <div className="max-w-md text-center space-y-6">
           <div className="w-20 h-20 bg-white/5 rounded-full flex items-center justify-center mx-auto border border-white/10">
             <SlidersHorizontal className="w-10 h-10 text-zinc-400" />
           </div>
-          <h2 className="text-3xl font-black tracking-tight">No Providers Connected</h2>
+          <h2 className="text-3xl font-black tracking-tight">No Movies Available</h2>
           <p className="text-zinc-400 text-sm font-medium">
             To view movies, please connect and synchronize an IPTV provider first.
           </p>
@@ -282,7 +259,7 @@ export default function MoviesPage() {
             <div>
               <h1 className="text-2xl sm:text-3xl font-bold text-white font-outfit">{activeCategory?.name || "All Movies"}</h1>
               <p className="text-xs text-zinc-400 mt-1">
-                Showing {processedMovies.length} of {activeCategory ? activeCategory._count?.movies || 0 : totalMoviesCount} movies
+                Showing {Math.min(pageSize, processedMovies.length)} of {activeCategory ? activeCategory._count?.movies || 0 : totalMoviesCount} movies
               </p>
             </div>
             {/* Mobile Categories Toggle Button */}
@@ -371,7 +348,7 @@ export default function MoviesPage() {
           </div>
         </div>
 
-        {loadingMovies ? (
+        {moviesQuery !== debouncedMoviesQuery ? (
           <div className="flex items-center justify-center py-20">
             <div className="w-8 h-8 border-4 border-primary border-t-transparent rounded-full animate-spin" />
           </div>
@@ -385,13 +362,14 @@ export default function MoviesPage() {
           </div>
         ) : (
           <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-6">
-            {processedMovies.map(movie => (
+            {processedMovies.slice(0, pageSize).map(movie => (
               <Link 
                 href={`/movies/${movie.id}`} 
                 key={movie.id} 
                 className="group block"
                 onClick={() => {
                   if (typeof window !== 'undefined' && gridContainerRef.current) {
+                    sessionStorage.setItem('moviesScrollTopLimit', String(pageSize))
                     sessionStorage.setItem('moviesScrollTop', gridContainerRef.current.scrollTop.toString())
                   }
                 }}
@@ -412,6 +390,11 @@ export default function MoviesPage() {
                     </div>
                   )}
 
+                  {movie.sources.length > 1 && (
+                    <span className="absolute bottom-2 right-2 z-10 rounded-md bg-black/80 px-2 py-1 text-xs font-medium text-white">
+                      {movie.sources.length} sources
+                    </span>
+                  )}
                   <div className="absolute inset-0 z-20 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity bg-black/45">
                     <div className="bg-primary p-4 rounded-full text-white shadow-xl shadow-primary/20">
                       <Play className="fill-current w-6 h-6 ml-0.5" />
@@ -429,6 +412,10 @@ export default function MoviesPage() {
                 </div>
               </Link>
             ))}
+            {processedMovies.length > pageSize && (
+              <button className="col-span-full mx-auto rounded-full border border-white/20 px-6 py-3 text-sm hover:bg-white/10"
+                onClick={() => setPageSize(count => count + 100)}>Show more</button>
+            )}
           </div>
         )}
       </div>

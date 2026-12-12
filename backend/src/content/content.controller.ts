@@ -22,6 +22,46 @@ export class ContentController {
     return req.user?.userId;
   }
 
+  // Small, cursor-paged records for grouping across providers. Stream addresses
+  // and connection details are only needed after a viewer chooses a source.
+  @Get('catalog/:kind')
+  async catalogPage(
+    @Request() req: any,
+    @Param('kind') kind: string,
+    @Query('after') after?: string,
+  ) {
+    const page = {
+      where: {
+        provider: { userId: this.getTargetUserId(req) },
+        ...(after ? { id: { gt: after } } : {}),
+      },
+      orderBy: { id: 'asc' as const },
+      take: 2000,
+    };
+    const fields = {
+      id: true, name: true, providerId: true,
+      category: { select: { id: true, name: true } },
+      provider: { select: { providerName: true } },
+    } as const;
+    if (kind === 'live') {
+      return this.prisma.liveChannel.findMany({
+        ...page, where: { ...page.where, isActive: true },
+        select: { ...fields, logo: true },
+      });
+    }
+    if (kind === 'movies') {
+      return this.prisma.movie.findMany({
+        ...page, select: { ...fields, year: true, poster: true, rating: true },
+      });
+    }
+    if (kind === 'series') {
+      return this.prisma.series.findMany({
+        ...page, select: { ...fields, year: true, poster: true },
+      });
+    }
+    return [];
+  }
+
   @Get('recommendations')
   async getRecommendations(@Request() req: any, @Query('profileId') profileId: string) {
     if (!profileId) return { recommendedMovies: [], recommendedSeries: [] };

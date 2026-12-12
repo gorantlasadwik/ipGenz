@@ -5,6 +5,10 @@ import { Plus, Database, Server, RefreshCw, Trash2, X, AlertCircle } from "lucid
 import Link from "next/link"
 import { api, isDemoUser } from "@/lib/api"
 
+import { PlaylistImport } from "@/components/PlaylistImport"
+import { localPlaylists, removePlaylist } from "@/lib/playlists"
+import { clearCatalog } from "@/lib/catalog"
+
 interface Provider {
   id: string
   providerName: string
@@ -36,8 +40,15 @@ export default function ProvidersPage() {
   const [syncProgress, setSyncProgress] = useState<any>(null)
 
   const loadProviders = async () => {
-    const data = await api.getProviders()
-    setProviders(data)
+    const [data, files] = await Promise.all([
+      api.getProviders().catch(() => []),
+      localPlaylists().catch(() => []),
+    ])
+    clearCatalog()
+    setProviders([...data, ...files.map(file => ({
+      id: file.id, providerName: file.name, providerType: 'Local M3U', status: 'ACTIVE',
+      _count: { liveChannels: file.items.live.length, movies: file.items.movies.length, series: file.items.series.length },
+    }))])
     setLoading(false)
 
     // Automatically capture active syncing process on load
@@ -86,7 +97,10 @@ export default function ProvidersPage() {
   }
 
   const handleDelete = async (id: string) => {
-    await api.deleteProvider(id)
+    if (id.startsWith('local-')) {
+      if (!window.confirm('Remove this playlist from this browser?')) return
+      await removePlaylist(id)
+    } else await api.deleteProvider(id)
     loadProviders()
   }
 
@@ -144,6 +158,8 @@ export default function ProvidersPage() {
           </button>
         )}
       </div>
+
+      {!isDemo && !isSrk && <PlaylistImport refresh={loadProviders} />}
 
       {/* Add Provider Modal */}
       {showAdd && (
@@ -325,11 +341,11 @@ export default function ProvidersPage() {
                   </div>
                 ) : !isDemo ? (
                   <>
-                    <button onClick={() => handleSync(provider.id)} disabled={provider.status === "SYNCING"}
+                    {!provider.id.startsWith("local-") && <button onClick={() => handleSync(provider.id)} disabled={provider.status === "SYNCING"}
                       className="flex-1 bg-white/5 hover:bg-white/10 text-white px-4 py-2 rounded-md text-sm font-bold transition flex items-center justify-center gap-2 disabled:opacity-50">
                       <RefreshCw size={16} className={provider.status === "SYNCING" ? "animate-spin" : ""} /> {provider.status === "SYNCING" ? "Syncing..." : "Sync Now"}
-                    </button>
-                    <button onClick={() => handleDelete(provider.id)}
+                    </button>}
+                    <button aria-label={"Remove " + provider.providerName} onClick={() => handleDelete(provider.id)}
                       className="bg-red-500/10 hover:bg-red-500/20 text-red-500 px-4 py-2 rounded-md text-sm font-bold transition">
                       <Trash2 size={16} />
                     </button>

@@ -1,0 +1,136 @@
+.player {
+  container-type: inline-size;
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  width: 100%;
+  height: 100%;
+  background: #000;
+  color: white;
+  font-family: var(--font-geist-sans), Arial, sans-serif;
+  font-size: 14px;
+  outline: none;
+}
+.player button {
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  border-radius: 10px;
+  gap: 8px;
+  transition: background .15s;
+}
+.player button:hover, .player button[aria-expanded=true] { background: #ffffff20; }
+.player button:focus-visible, .player input:focus-visible { outline: 2px solid white; }
+.player button:disabled { cursor: default; opacity: .72; }
+.surface, .touch, .state { position: absolute; inset: 0; }
+.surface { pointer-events: none; }
+.surface video { width: 100%; height: 100%; object-fit: contain; }
+.state {
+  background: radial-gradient(ellipse at center, #24252ac9, #080809d6);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 0 7%;
+  font-size: 14px;
+}
+.state p { max-width: 400px; }
+.state button, .sound {
+  background: #f3f4f6;
+  color: #151517;
+  padding: 10px 18px;
+  font-weight: 600;
+}
+.player .state button:hover, .player .sound:hover { background: #d4d4d8; }
+.spinner {
+  width: 30px;
+  height: 30px;
+  border: 3px solid #ffffff30;
+  border-top-color: #ff3748;
+  border-radius: 50%;
+  animation: spin .9s linear infinite;
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+.top, .bar {
+  position: absolute;
+  left: 0;
+  right: 0;
+  display: flex;
+  align-items: center;
+  transition: opacity .22s;
+}
+.top {
+  top: 0;
+  gap: 12px;
+  padding: 20px 24px 48px;
+  background: linear-gradient(#000b, transparent);
+  pointer-events: none;
+}
+.top strong { font-size: 16px; white-space: nowrap; text-overflow: ellipsis; overflow: hidden; }
+.top span { border: 1px solid #ffffff70; border-radius: 5px; font-size: 11px; font-weight: 600; padding: 1px 6px; }
+.bar {
+  bottom: 0;
+  gap: 3px;
+  padding: 48px 14px 12px;
+  background: linear-gradient(transparent, #000c);
+  pointer-events: none;
+}
+.bar > button, .bar > input { pointer-events: auto; }
+.bar button { width: 42px; height: 42px; }
+.bar svg { max-width: 21px; }
+.bar input { width: clamp(55px, 10cqw, 100px); height: 4px; accent-color: white; cursor: pointer; }
+.bar .live { width: auto; font-size: 11px; letter-spacing: 1px; font-weight: 750; margin-left: 12px; padding: 0 8px; }
+.live svg { color: #ff3449; max-width: 18px; }
+.spacer { flex: 1; }
+.player[data-visible=false] { cursor: none; }
+.player[data-visible=false] :is(.bar,.top) { opacity: 0; }
+.player[data-visible=false] .bar > * { pointer-events: none; }
+.sound,.notice { position: absolute; bottom: 72px; left: 22px; }
+.notice { background: #19191dec; padding: 8px 14px; border-radius: 10px; max-width: 85%; }
+.menu {
+  position: absolute;
+  bottom: 66px;
+  right: 16px;
+  width: min(320px, calc(100% - 32px));
+  max-height: calc(100% - 82px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 6px;
+  border-radius: 16px;
+  background: #121215f5;
+  backdrop-filter: blur(18px);
+  border: 1px solid #ffffff24;
+  box-shadow: 0 12px 36px #0006;
+  z-index: 2;
+}
+.menu header, .menu > button { width: 100%; padding: 0 12px; min-height: 42px; }
+.menu header { display: flex; align-items: center; gap: 8px; border-bottom: 1px solid #ffffff1a; margin-bottom: 4px; }
+.menu header button { width: 30px; height: 30px; }
+.menu header button:last-child, .menu span, .menu [aria-pressed] svg { margin-left: auto; }
+.menu > button { justify-content: flex-start; text-align: left; font-size: 13px; overflow-wrap: anywhere; }
+.menu svg { width: 17px; height: 17px; flex-shrink: 0; }
+.menu span { color: #c7c7cc; max-width: 48%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.menu [aria-pressed=true] { background: #ffffff12; font-weight: 600; }
+.menu [aria-pressed=true] svg { color: #ff4859; }
+.menu footer { font-size: 11px; color: #b5b5bf; border-top: 1px solid #ffffff1a; padding: 10px 12px 6px; }
+@container (max-width: 560px) {
+  .top { padding: 10px 14px 24px; }
+  .top strong { font-size: 13px; }
+  .bar { padding: 24px 5px 4px; gap: 0; }
+  .bar input { display: none; }
+  .bar button { width: 36px; height: 38px; }
+  .bar svg { max-width: 18px; }
+  .bar .live { margin: 0; padding: 0 3px; gap: 4px; }
+  .menu { right: 6px; bottom: 46px; max-height: calc(100% - 52px); width: min(290px, calc(100% - 12px)); }
+  .menu header,.menu > button { min-height: 36px; }
+  .state { font-size: 12px; gap: 6px; }
+  .state > svg { display: none; }
+  .sound,.notice { bottom: 46px; left: 12px; font-size: 12px; }
+}
+@container (max-width: 355px) {
+  .bar .live svg, .bar [title="Picture in picture"] { display: none; }
+}

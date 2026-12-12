@@ -1,5 +1,7 @@
 "use client"
 
+import { SourcePicker } from "@/components/SourcePicker"
+import type { CatalogItem } from "@/lib/playlists"
 import { useEffect, useState } from "react"
 import { useParams } from "next/navigation"
 import { Play, Heart, Clock, ArrowLeft, Tv } from "lucide-react"
@@ -9,7 +11,15 @@ import { VodPlayer } from "@/components/VodPlayer"
 import { VideoPlayer } from "@/components/VideoPlayer"
 
 export default function SeriesDetailPage() {
-  const params = useParams()
+  const { id } = useParams<{ id: string }>()
+  return (
+    <SourcePicker key={id} id={id} kind="series">
+      {(sourceId, local) => <SeriesView key={sourceId} id={sourceId} local={local} />}
+    </SourcePicker>
+  )
+}
+
+function SeriesView({ id, local }: { id: string; local?: CatalogItem }) {
   const [series, setSeries] = useState<any>(null)
   const [loading, setLoading] = useState(true)
   const [activeEpisode, setActiveEpisode] = useState<any>(null)
@@ -20,28 +30,29 @@ export default function SeriesDetailPage() {
 
   useEffect(() => {
     setIsDemo(isDemoUser())
-    if (params.id) {
-      api.getSeriesById(params.id as string).then(data => {
+    if (id) {
+      const details = local ? Promise.resolve(local) : api.getSeriesById(id)
+      details.then(data => {
         setSeries(data)
         setLoading(false)
       }).catch(() => setLoading(false))
 
       const profileId = localStorage.getItem("profileId")
-      if (profileId) {
+      if (profileId && !local) {
         // Check favorite status
         api.getFavorites(profileId).then(favs => {
-          const found = favs.some((f: any) => f.contentId === params.id && f.contentType === "SERIES")
+          const found = favs.some((f: any) => f.contentId === id && f.contentType === "SERIES")
           setIsFavorite(found)
         }).catch(err => console.error(err))
 
         // Check watch later status
         api.getWatchLater(profileId).then(wl => {
-          const found = wl.some((w: any) => w.contentId === params.id && w.contentType === "SERIES")
+          const found = wl.some((w: any) => w.contentId === id && w.contentType === "SERIES")
           setIsWatchLater(found)
         }).catch(err => console.error(err))
       }
     }
-  }, [params.id])
+  }, [id, local])
 
   const handleFavoriteToggle = async () => {
     const profileId = localStorage.getItem("profileId")
@@ -86,7 +97,7 @@ export default function SeriesDetailPage() {
     return (
       <div className="fixed inset-0 z-50 bg-black flex flex-col justify-center items-center">
         <VodPlayer 
-          src={api.streamEpisodeUrl(activeEpisode.id)}
+          src={activeEpisode.streamUrl || api.streamEpisodeUrl(activeEpisode.id)}
           rawUrl={activeEpisode.streamUrl}
           contentType="EPISODE"
           contentId={activeEpisode.id}
@@ -108,7 +119,7 @@ export default function SeriesDetailPage() {
       responsive: true,
       fluid: true,
       sources: [{
-        src: api.streamEpisodeUrl(activeEpisode.id),
+        src: activeEpisode.streamUrl || api.streamEpisodeUrl(activeEpisode.id),
         type: 'video/mp4'
       }]
     };
@@ -209,7 +220,7 @@ export default function SeriesDetailPage() {
             </div>
           )}
 
-          <div className="flex flex-wrap items-center gap-4 mt-2">
+          {!local && <div className="flex flex-wrap items-center gap-4 mt-2">
             <button 
               onClick={handleFavoriteToggle}
               disabled={isDemo}
@@ -223,7 +234,7 @@ export default function SeriesDetailPage() {
               {isFavorite ? <Heart className="w-5 h-5 fill-current" /> : <span className="text-xl leading-none mr-1">+</span>} 
               {isFavorite ? "Favorited" : "Add to favorites"}
             </button>
-          </div>
+          </div>}
         </div>
       </div>
 
@@ -244,7 +255,10 @@ export default function SeriesDetailPage() {
                   {season.episodes?.map((ep: any) => (
                     <div 
                       key={ep.id} 
-                      onClick={() => setActiveEpisode(ep)}
+                      onClick={() => {
+                        setActiveEpisode(ep)
+                        if (local) setSelectedPlayerType('vod')
+                      }}
                       className="bg-[#1a1a1a] rounded-lg overflow-hidden border border-white/5 hover:border-white/20 transition group cursor-pointer flex flex-col"
                     >
                       <div className="aspect-video bg-[#2d2546] relative flex-shrink-0">
@@ -266,7 +280,7 @@ export default function SeriesDetailPage() {
                           {ep.duration ? (
                             <div className="text-xs text-zinc-500">{Math.floor(ep.duration / 60)}m</div>
                           ) : <div />}
-                          <a 
+                          {!local && <a
                             href={api.downloadEpisodeUrl(ep.id)}
                             download
                             onClick={async (e) => {
@@ -283,7 +297,7 @@ export default function SeriesDetailPage() {
                             title="Download Episode"
                           >
                             <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
-                          </a>
+                          </a>}
                         </div>
                       </div>
                     </div>

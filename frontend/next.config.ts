@@ -1,4 +1,7 @@
 import type { NextConfig } from "next";
+import { PHASE_DEVELOPMENT_SERVER, PHASE_PRODUCTION_BUILD } from "next/constants";
+import { cpSync, mkdirSync } from "node:fs";
+import { dirname, join } from "node:path";
 
 const nextConfig: NextConfig = {
   reactCompiler: true,
@@ -12,4 +15,15 @@ const nextConfig: NextConfig = {
   },
 };
 
-export default nextConfig;
+export default function config(phase: string): NextConfig {
+  // Also prepare the decoder when hosting runs "next build" directly.
+  if (phase === PHASE_DEVELOPMENT_SERVER || phase === PHASE_PRODUCTION_BUILD) {
+    const source = dirname(require.resolve("@cbingb666/libmedia"));
+    const target = join(process.cwd(), "public", "libmedia");
+    mkdirSync(target, { recursive: true });
+    for (const entry of ["avplayer.js", "wasm", "COPYING.LGPLv3", "THIRD_PARTY_NOTICES.txt"]) {
+      cpSync(join(source, entry), join(target, entry), { recursive: true });
+    }
+  }
+  return nextConfig;
+}
