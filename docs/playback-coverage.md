@@ -1,11 +1,11 @@
 # Playback coverage
 
-The main player decodes media on the device. Conversion is an optional fallback. Decoder names are evidence that a build can attempt a format. They do not verify a whole file, a provider, or a device.
+See the [full list of decoder modules, codec IDs and input readers](../README.md#format-inventory). The main player decodes media on the device. Conversion is an optional fallback. Decoder names are evidence that a build can attempt a format. They do not verify a whole file, a provider, or a device.
 
 | Area | What the player can do | Limits |
 | --- | --- | --- |
-| HTTP and HTTPS | Open original HTTP in the browser’s own tab, or opt into HTTPS probing or inline playback | Top-level playback depends on the native browser player. Inline HTTP is subject to mixed-content restrictions and CORS. |
-| HLS | Ordered playback for independent MPEG-TS segments. Optional local stereo AAC conversion. Native HLS and HLS.js paths on compatible devices | Alternate renditions, byte ranges, encrypted playlists and fragmented MP4 bypass the custom conversion queue. |
+| HTTP and HTTPS | Use the public HTTP player in the same tab or the HTTPS player for secure sources | Top-level playback depends on the native browser player. Inline HTTP is subject to mixed-content restrictions and CORS. |
+| HLS | Ordered playback for independent MPEG-TS segments. Optional local H.264 and stereo AAC conversion with MediaSource or audio-only conversion for MPEG-TS. Native HLS and HLS.js paths on compatible devices | Alternate renditions, byte ranges, encrypted playlists and fragmented MP4 can require the original player. |
 | DASH, CMAF and recordings | Existing adaptive and native playback where the source, browser and codecs agree | No general DRM or guaranteed variant support. No new Smooth Streaming integration. |
 | Video | Original decoder includes H.264, HEVC, VP8, VP9, AV1, VVC, MPEG-2, MPEG-4, Theora and MJPEG modules. FFmpeg clip conversion also includes ProRes, DNxHD, CineForm and VC-1 decoders | Profile, device, demuxer, memory and CPU limits apply. No JPEG XS decoder in this FFmpeg build. No promise of HDR metadata, 4K or 8K at full speed. |
 | Audio | Original or conversion paths include MP3, AAC, Vorbis, Opus, WMA, AC-3, E-AC-3, DTS, FLAC, ALAC, PCM, AMR, ATRAC variants, Musepack, APE, WavPack, TTA, TAK, WMA Lossless and DSD decoders | No AC-4 or MQA integration. No guaranteed DFF container support, spatial metadata, Atmos, DTS:X, bit-perfect or multichannel passthrough. |

@@ -27,6 +27,8 @@ Connect an authorized provider, import an M3U playlist or try a public channel. 
 
 ---
 
+[Format inventory](#format-inventory) · [Using your library](#using-your-library) · [Release checks](#release-checks)
+
 ## Play a stream
 
 Start with the [ipGenz player](https://ip-genz.vercel.app/player). Enter a media URL and select **Live stream** or **Movie or episode**. HTTPS streams open in the current player. HTTP sources show a choice before you switch sites.
@@ -46,7 +48,25 @@ To try the round trip, choose **Malappuram Cable Vision** in the HTTP player. Se
 
 Browser security, cross-origin permissions, codec support, CPU speed and bandwidth affect playback. A browser can warn before opening HTTP. See [playback coverage](docs/playback-coverage.md) and [player troubleshooting](docs/local-player.md).
 
-## 📸 Screenshots
+## Using your library
+
+- **First sign-in.** Create an account and choose whether to add the [IPTV-org public playlist](https://github.com/iptv-org/iptv). The checkbox starts off. Signup creates the first profile. The Home page checks the import in the background. Open Providers to retry a failed import. Public channels can change or go offline.
+- **Search and return.** Global search remembers the query and horizontal result positions. Movies, Series and Live TV remember the selected category, both searches, sorting, page size and content scroll position in this tab for the active profile. Use Back from a title or the source picker.
+- **Sources.** Matching titles are grouped. Choose the provider before playback. Regional names and release years can distinguish different versions. Importing local files keeps their catalog on the device.
+- **Home.** Continue watching opens the saved movie or episode. Recent titles and top channels use up to 80 distinct openings in this browser. Personal picks favor categories you open, save or watch, excluding the related titles you already selected. New profiles see catalog shelves until the app has enough activity to personalize them.
+- **Binge watching.** Start or resume a series with the standard video player. Previous and Next follow episode number across ordered seasons. A media-time countdown pauses with the video. Cancel stays in effect for that episode. The next episode starts at the end if autoplay is on and the browser permits playback.
+- **Picture.** Fit preserves the frame. Fill crops to the screen. Stretch uses both dimensions. Select a fixed 16:9, 4:3 or 21:9 shape, adjust horizontal and vertical size independently from 75% to 225%, or choose fullscreen. Auto crop analyzes small frame samples for consistent black margins. Dark scenes, captions, protected content or a browser that blocks pixel reads can prevent detection. Manual sizing remains available. Settings are local to each origin.
+- **Preferences.** Choose card width, corners, accent color, hover motion, detail labels, contrast, visible shelves, autoplay, countdown length, spoiler hiding and schedule country in [Settings](https://ip-genz.vercel.app/settings). Disable or clear local title activity independently of account progress.
+
+### Watch together and explore
+
+The [dashboard](https://ip-genz.vercel.app/home) offers three public DW broadcasts. Join a room, share its link, react and leave. The client plays the broadcaster's video directly. The API exchanges attendance and reactions only. Viewers follow their own live edge, so devices can be a few seconds apart. Counts represent active accounts in a room on the current API instance. They expire after 45 seconds without a heartbeat and reset on restart. The most attended active room is marked trending. This measures ipGenz room activity, not worldwide channel ratings.
+
+The optional popular shows shelf uses the [TVmaze schedule](https://www.tvmaze.com/api#show-schedule) for the selected country and current day, sorted by the show's popularity weight. Selecting a poster searches your own catalog. A listing does not guarantee availability. [TVmaze data is licensed under CC BY-SA](https://www.tvmaze.com/api#licensing). The browser requests the public schedule and artwork directly. The page links to each show's TVmaze entry.
+
+Design references include [Jellyfin users on home screen organization](https://www.reddit.com/r/jellyfin/comments/1tyzgla/how_do_you_organize_your_home_screen/), [Plex playback preferences](https://support.plex.tv/articles/htpc-settings/) and the open source projects [WatchParty](https://github.com/howardchung/watchparty) and [Together](https://github.com/chtnnh/together).
+
+## Screenshots from earlier releases
 
 | Cinematic Home Dashboard | Landing Page |
 |---|---|
@@ -64,65 +84,7 @@ Browser security, cross-origin permissions, codec support, CPU speed and bandwid
 
 ---
 
-## ✨ Vision
-
-ipGenz is a completely unified IPTV ecosystem that allows users to aggregate multiple IPTV subscriptions into a single, high-performance web interface. By preserving complex folder/category structures and enriching raw streams with rich, Netflix-grade metadata, ipGenz provides a premium cinematic streaming alternative to clunky native applications.
-
-Users can aggregate content from:
-* **Xtream Codes API:** Native communication with IPTV servers.
-* **M3U / M3U8 Playlists:** Automatic local/remote list ingestion.
-* **Custom Live Feeds:** Direct stream link embedding.
-
----
-
-## 🎯 Key Features & Capabilities
-
-### 📺 Cinematic Live TV Experience
-* The [public HTTP player](http://ipgenz-live.surge.sh/) buffers compatible live HLS in the browser before playback. This can put video a few segments behind the broadcast. Open **Stats** to check buffer depth, dropped frames and segment order. See [how to test continuity](docs/local-player.md#checking-http-playback).
-* **Advanced player** offers software decoding and an ordered queue for supported MPEG-TS HLS streams. Select **LIVE** in that player to rejoin the broadcast.
-* **Electronic Program Guide (EPG) Engine:** Fully parses XMLTV program guides and correlates schedules with live streams in real time.
-* **Dynamic Stream Info Panel:** Displays current channel resolution, frame rate, and bandwidth directly in the player overlay.
-* **Multi-View Grid Layout:** Run up to 4 live sports channels concurrently in a split-screen arrangement.
-* **Intelligent Recents & Favorites:** Access your most-watched sports, news, and entertainment feeds instantly from the navigation header.
-
-### 🎬 Netflix-Grade Movies & VOD
-* **Immersive Hero Banners:** Edge-to-edge cinematic previews with high-resolution backdrops, plots, genres, and cast details.
-* **Continue Watching:** Tracks your exact playing coordinate to the millisecond, letting you resume streaming seamlessly.
-* **Playback Enhancements:** Customized HTML5 player controls including picture-in-picture, custom aspect-ratio scaling (16:9, 4:3, stretch), playback speed variables (0.5x to 2x), and smart volume boosting.
-* **Personalized Watch Later Lists:** Curate your private library across single or multiple providers.
-
-### 📚 Detailed Series & Season Navigators
-* **Boxset Consolidation:** Collapses hundreds of episodes into collapsible, clean season folders.
-* **Episode Progress Markers:** Highlights watched episodes and tracks mid-episode timestamps.
-* **Auto-Play Next Episode:** Automatically pre-buffers and cues the next episode for uninterrupted binge-watching.
-
-### 👤 Profile Lock & Kid-Safe Restrictions
-* **Multi-Profile Accounts:** Support for up to 5 family member profiles under a single log-in.
-* **Symmetric Profile PIN Protection:** Secure your private profiles with a 4-digit PIN to prevent access by other family members.
-* **Kid Profiles:** Restricts content access based on mature ratings and filters categories automatically.
-* **Isolated Datasets:** Watch history, bookmarks, continue watching coordinates, and search histories are strictly isolated per profile.
-
-### 🔍 Search Engine
-* **Instant In-Memory Indexing:** Search through thousands of movies, series, episodes, and live channels simultaneously.
-* **Fuzzy Match Engine:** Retrieves correct streams even when spelling contains minor typos.
-
----
-
-## 🏗 Ingestion, Metadata & Playback Architecture
-
-### 📥 High-Throughput Ingestion Engine
-Ingesting massive IPTV playlists containing up to 100k+ streams is handled asynchronously:
-* **Chunked Pipeline Syncing:** Batches database operations to prevent CPU bottlenecks on the backend.
-* **Delta Synchronization:** Compares existing channel/VOD IDs to only fetch, write, and delete updated items.
-* **Background Worker Processing:** Syncs run asynchronously in the background. The user sees a real-time progress bar detailing exactly how many items have been processed.
-* **Database Cleanup Tasks:** Automatically removes orphaned categories and streams when a provider is detached or updated.
-
-### 🏷 TMDB Metadata Enrichment
-* **Automated Query Builder:** Scrubs raw stream titles (e.g. removing release quality tags, file extensions) to construct optimal search queries.
-* **Fuzzy Title Matching:** Queries the TMDB database for matching movies/series and validates matches using release year comparisons.
-* **Metadata & Artwork Caching:** Downloads and serves high-resolution artwork through an optimized caching layer to minimize external API rate-limiting issues.
-
-### 🎞 Live video and audio conversion
+## Live video and audio conversion
 
 On the [HTTPS player](https://ip-genz.vercel.app/player) or the [public HTTP player](http://ipgenz-live.surge.sh/), open a live HLS link and choose **Transcode live**. Use this when your browser struggles with a channel's video or sound. Compatible streams can stay on original playback for full quality and lower CPU usage.
 
@@ -141,34 +103,867 @@ Live conversion requires MediaSource, WebAssembly, workers, browser-readable med
 
 ---
 
-## 🔒 Security & Data Isolation
+## Format inventory
 
-### Multi-Tenant Architecture
-* **Strict SQL Separation:** Every account's data (Providers, Playlists, Profiles, Watch History) is separated at the database level.
-* **Route Protection:** All API endpoints are secured with JSON Web Tokens (JWT) using passport strategy logic.
+Both static player builds package the same decoders. Expand a table to find a codec or container by name. Counts are taken directly from the bundled libmedia files and FFmpeg WebAssembly registries. Several readers accept multiple aliases. A decoder being present does not guarantee real-time playback, output encoding, or support for every stream that uses it.
 
-### Demo User Mode
-* **Write Lockdowns:** Prevents mutations (e.g. deleting channels, modifying providers) via database interception.
-* **UI Controls:** Hides sensitive configuration options, password forms, and provider setup tabs automatically.
+| Input or feature | What you can try |
+| --- | --- |
+| Catalog | M3U and M3U8 playlist files, provider playlists and Xtream Codes |
+| Streaming | HTTP on the public HTTP player, HTTPS, native media, HLS including MPEG-TS and compatible fMP4 variants, and supported DASH sources on the advanced player |
+| Files and direct recordings | Browser or advanced playback where compatible, plus optional FFmpeg clip conversion subject to size and access limits |
+| Local text captions | SRT, WebVTT, SBV, LRC, basic TTML and DFXP. Conversion to WebVTT can handle additional readable text tracks including ASS. Bitmap subtitle decoding does not provide text recognition. |
+| Live conversion output | H.264 and stereo AAC in fragmented MP4, or the original video with AAC in the separate audio-only conversion path |
 
-### Symmetric Credential Protection
-* **AES-256 Encryption:** EncryptsXtream Codes server passwords and M3U URLs before database storage.
-* **Secure Environment Configuration:** System environment parameters reside strictly in isolated servers.
+The 465 codec IDs include still images and subtitle decoders. The 335 readers cover containers, raw streams, image sequences and other inputs. Some require auxiliary files, devices, or transports the web app cannot open. The advanced modules and FFmpeg registries overlap. Browser-native capabilities vary with the OS and browser. For actual playback requirements see [coverage and limits](docs/playback-coverage.md).
 
----
+<!-- media-inventory -->
 
+| Advanced player modules | Count | Names |
+| --- | ---: | --- |
+| Video | 16 | av1, dvvideo, h261, h263, h264, hevc, mjpeg, mpeg2video, mpeg4, msmpeg4, rv, theora, vp8, vp9, vvc, wmv |
+| Audio | 14 | aac, ac3, adpcm, dca, dvaudio, eac3, flac, mp3, opus, pcm, ra, speex, vorbis, wma |
+| Image | 5 | bmp, gif, png, tiff, webp |
 
+<details>
+<summary>Video and image codecs (256)</summary>
 
-## 🎨 UI Philosophy
+| Identifier and aliases | Description |
+| --- | --- |
+| 012v | Uncompressed 4:2:2 10-bit |
+| 4xm | 4X Movie |
+| 8bps | QuickTime 8BPS video |
+| aasc | Autodesk RLE |
+| agm | Amuse Graphics Movie |
+| aic | Apple Intermediate Codec |
+| alias_pix | Alias/Wavefront PIX image |
+| amv | AMV Video |
+| anm | Deluxe Paint Animation |
+| ansi | ASCII/ANSI art |
+| apng | APNG (Animated Portable Network Graphics) image |
+| arbc | Gryphon's Anim Compressor |
+| argo | Argonaut Games Video |
+| asv1 | ASUS V1 |
+| asv2 | ASUS V2 |
+| aura | Auravision AURA |
+| aura2 | Auravision Aura 2 |
+| av1 | Alliance for Open Media AV1 |
+| avrn | Avid AVI Codec |
+| avrp | Avid 1:1 10-bit RGB Packer |
+| avs | AVS (Audio Video Standard) video |
+| avui | Avid Meridien Uncompressed |
+| ayuv | Uncompressed packed MS 4:4:4:4 |
+| bethsoftvid | Bethesda VID video |
+| bfi | Brute Force & Ignorance |
+| binkvideo | Bink video |
+| bintext | Binary text |
+| bitpacked | Bitpacked |
+| bmp | BMP (Windows and OS/2 bitmap) |
+| bmv_video | Discworld II BMV video |
+| brender_pix | BRender PIX image |
+| c93 | Interplay C93 |
+| cavs | Chinese AVS (Audio Video Standard) (AVS1-P2, JiZhun profile) |
+| cdgraphics | CD Graphics video |
+| cdtoons | CDToons video |
+| cdxl | Commodore CDXL video |
+| cfhd | GoPro CineForm HD |
+| cinepak | Cinepak |
+| clearvideo | Iterated Systems ClearVideo |
+| cljr | Cirrus Logic AccuPak |
+| cllc | Canopus Lossless Codec |
+| cmv | Electronic Arts CMV video (decoders: eacmv ) |
+| cpia | CPiA video format |
+| cri | Cintel RAW |
+| cscd | CamStudio (decoders: camstudio ) |
+| cyuv | Creative YUV (CYUV) |
+| dds | DirectDraw Surface image decoder |
+| dfa | Chronomaster DFA |
+| dirac | Dirac (encoders: vc2 ) |
+| dnxhd | VC3/DNxHD |
+| dpx | DPX (Digital Picture Exchange) image |
+| dsicinvideo | Delphine Software International CIN video |
+| dvvideo | DV (Digital Video) |
+| dxa | Feeble Files/ScummVM DXA |
+| dxtory | Dxtory |
+| dxv | Resolume DXV |
+| escape124 | Escape 124 |
+| escape130 | Escape 130 |
+| exr | OpenEXR image |
+| ffv1 | FFmpeg video codec #1 |
+| ffvhuff | Huffyuv FFmpeg variant |
+| fic | Mirillis FIC |
+| fits | FITS (Flexible Image Transport System) |
+| flashsv | Flash Screen Video v1 |
+| flashsv2 | Flash Screen Video v2 |
+| flic | Autodesk Animator Flic video |
+| flv1 | FLV / Sorenson Spark / Sorenson H.263 (Flash Video) (decoders: flv ) (encoders: flv ) |
+| fmvc | FM Screen Capture Codec |
+| fraps | Fraps |
+| frwu | Forward Uncompressed |
+| g2m | Go2Meeting |
+| gdv | Gremlin Digital Video |
+| gem | GEM Raster image |
+| gif | CompuServe GIF (Graphics Interchange Format) |
+| h261 | H.261 |
+| h263 | H.263 / H.263-1996, H.263+ / H.263-1998 / H.263 version 2 |
+| h263i | Intel H.263 |
+| h263p | H.263+ / H.263-1998 / H.263 version 2 |
+| h264 | H.264 / AVC / MPEG-4 AVC / MPEG-4 part 10 (encoders: libx264 libx264rgb ) |
+| hap | Vidvox Hap |
+| hevc | H.265 / HEVC (High Efficiency Video Coding) (encoders: libx265 ) |
+| hnm4video | HNM 4 video |
+| hq_hqa | Canopus HQ/HQA |
+| hqx | Canopus HQX |
+| huffyuv | HuffYUV |
+| hymt | HuffYUV MT |
+| idcin | id Quake II CIN video (decoders: idcinvideo ) |
+| idf | iCEDraw text |
+| iff_ilbm | IFF ACBM/ANIM/DEEP/ILBM/PBM/RGB8/RGBN (decoders: iff ) |
+| imm4 | Infinity IMM4 |
+| imm5 | Infinity IMM5 |
+| indeo2 | Intel Indeo 2 |
+| indeo3 | Intel Indeo 3 |
+| indeo4 | Intel Indeo Video Interactive 4 |
+| indeo5 | Intel Indeo Video Interactive 5 |
+| interplayvideo | Interplay MVE video |
+| ipu | IPU Video |
+| jpeg2000 | JPEG 2000 |
+| jpegls | JPEG-LS |
+| jv | Bitmap Brothers JV video |
+| kgv1 | Kega Game Video |
+| kmvc | Karl Morton's video codec |
+| lagarith | Lagarith lossless |
+| loco | LOCO |
+| lscr | LEAD Screen Capture |
+| m101 | Matrox Uncompressed SD |
+| mad | Electronic Arts Madcow Video (decoders: eamad ) |
+| magicyuv | MagicYUV video |
+| mdec | Sony PlayStation MDEC (Motion DECoder) |
+| mimic | Mimic |
+| mjpeg | Motion JPEG |
+| mjpegb | Apple MJPEG-B |
+| mmvideo | American Laser Games MM Video |
+| mobiclip | MobiClip Video |
+| motionpixels | Motion Pixels video |
+| mpeg1video | MPEG-1 video |
+| mpeg2video | MPEG-2 video (decoders: mpeg2video mpegvideo ) |
+| mpeg4 | MPEG-4 part 2 |
+| msa1 | MS ATC Screen |
+| mscc | Mandsoft Screen Capture Codec |
+| msmpeg4v1 | MPEG-4 part 2 Microsoft variant version 1 |
+| msmpeg4v2 | MPEG-4 part 2 Microsoft variant version 2 |
+| msmpeg4v3 | MPEG-4 part 2 Microsoft variant version 3 (decoders: msmpeg4 ) (encoders: msmpeg4 ) |
+| msp2 | Microsoft Paint (MSP) version 2 |
+| msrle | Microsoft RLE |
+| mss1 | MS Screen 1 |
+| mss2 | MS Windows Media Video V9 Screen |
+| msvideo1 | Microsoft Video 1 |
+| mszh | LCL (LossLess Codec Library) MSZH |
+| mts2 | MS Expression Encoder Screen |
+| mv30 | MidiVid 3.0 |
+| mvc1 | Silicon Graphics Motion Video Compressor 1 |
+| mvc2 | Silicon Graphics Motion Video Compressor 2 |
+| mvdv | MidiVid VQ |
+| mvha | MidiVid Archive Codec |
+| mwsc | MatchWare Screen Capture Codec |
+| mxpeg | Mobotix MxPEG video |
+| notchlc | NotchLC |
+| nuv | NuppelVideo/RTJPEG |
+| paf_video | Amazing Studio Packed Animation File Video |
+| pam | PAM (Portable AnyMap) image |
+| pbm | PBM (Portable BitMap) image |
+| pcx | PC Paintbrush PCX image |
+| pfm | PFM (Portable FloatMap) image |
+| pgm | PGM (Portable GrayMap) image |
+| pgmyuv | PGMYUV (Portable GrayMap YUV) image |
+| pgx | PGX (JPEG2000 Test Format) |
+| phm | PHM (Portable HalfFloatMap) image |
+| photocd | Kodak Photo CD |
+| pictor | Pictor/PC Paint |
+| pixlet | Apple Pixlet |
+| png | PNG (Portable Network Graphics) image |
+| ppm | PPM (Portable PixelMap) image |
+| prores | Apple ProRes (iCodec Pro) (encoders: prores prores_aw prores_ks ) |
+| prosumer | Brooktree ProSumer Video |
+| psd | Photoshop PSD file |
+| ptx | V.Flash PTX image |
+| qdraw | Apple QuickDraw |
+| qoi | QOI (Quite OK Image) |
+| qpeg | Q-team QPEG |
+| qtrle | QuickTime Animation (RLE) video |
+| r10k | AJA Kona 10-bit RGB Codec |
+| r210 | Uncompressed RGB 10-bit |
+| rasc | RemotelyAnywhere Screen Capture |
+| rawvideo | raw video |
+| rl2 | RL2 video |
+| roq | id RoQ video (decoders: roqvideo ) (encoders: roqvideo ) |
+| rpza | QuickTime video (RPZA) |
+| rscc | innoHeim/Rsupport Screen Capture Codec |
+| rv10 | RealVideo 1.0 |
+| rv20 | RealVideo 2.0 |
+| rv30 | RealVideo 3.0 |
+| rv40 | RealVideo 4.0 |
+| sanm | LucasArts SANM/SMUSH video |
+| scpr | ScreenPressor |
+| screenpresso | Screenpresso |
+| sga | Digital Pictures SGA Video |
+| sgi | SGI image |
+| sgirle | SGI RLE 8-bit |
+| sheervideo | BitJazz SheerVideo |
+| simbiosis_imx | Simbiosis Interactive IMX Video |
+| smackvideo | Smacker video (decoders: smackvid ) |
+| smc | QuickTime Graphics (SMC) |
+| smvjpeg | Sigmatel Motion Video |
+| snow | Snow |
+| sp5x | Sunplus JPEG (SP5X) |
+| speedhq | NewTek SpeedHQ |
+| srgc | Screen Recorder Gold Codec |
+| sunrast | Sun Rasterfile image |
+| svq1 | Sorenson Vector Quantizer 1 / Sorenson Video 1 / SVQ1 |
+| svq3 | Sorenson Vector Quantizer 3 / Sorenson Video 3 / SVQ3 |
+| targa | Truevision Targa image |
+| targa_y216 | Pinnacle TARGA CineWave YUV16 |
+| tdsc | TDSC |
+| tgq | Electronic Arts TGQ video (decoders: eatgq ) |
+| tgv | Electronic Arts TGV video (decoders: eatgv ) |
+| theora | Theora (encoders: libtheora ) |
+| thp | Nintendo Gamecube THP video |
+| tiertexseqvideo | Tiertex Limited SEQ video |
+| tiff | TIFF image |
+| tmv | 8088flex TMV |
+| tqi | Electronic Arts TQI video (decoders: eatqi ) |
+| truemotion1 | Duck TrueMotion 1.0 |
+| truemotion2 | Duck TrueMotion 2.0 |
+| truemotion2rt | Duck TrueMotion 2.0 Real Time |
+| tscc | TechSmith Screen Capture Codec (decoders: camtasia ) |
+| tscc2 | TechSmith Screen Codec 2 |
+| txd | Renderware TXD (TeXture Dictionary) image |
+| ulti | IBM UltiMotion (decoders: ultimotion ) |
+| utvideo | Ut Video |
+| v210 | Uncompressed 4:2:2 10-bit |
+| v210x | Uncompressed 4:2:2 10-bit |
+| v308 | Uncompressed packed 4:4:4 |
+| v408 | Uncompressed packed QT 4:4:4:4 |
+| v410 | Uncompressed 4:4:4 10-bit |
+| vb | Beam Software VB |
+| vble | VBLE Lossless Codec |
+| vbn | Vizrt Binary Image |
+| vc1 | SMPTE VC-1 |
+| vc1image | Windows Media Video 9 Image v2 |
+| vcr1 | ATI VCR1 |
+| vixl | Miro VideoXL (decoders: xl ) |
+| vmdvideo | Sierra VMD video |
+| vmnc | VMware Screen Codec / VMware Video |
+| vp3 | On2 VP3 |
+| vp4 | On2 VP4 |
+| vp5 | On2 VP5 |
+| vp6 | On2 VP6 |
+| vp6a | On2 VP6 (Flash version, with alpha channel) |
+| vp6f | On2 VP6 (Flash version) |
+| vp7 | On2 VP7 |
+| vp8 | On2 VP8 (decoders: vp8 libvpx ) (encoders: libvpx ) |
+| vp9 | Google VP9 (decoders: vp9 libvpx-vp9 ) (encoders: libvpx-vp9 ) |
+| wcmv | WinCAM Motion Video |
+| webp | WebP (encoders: libwebp_anim libwebp ) |
+| wmv1 | Windows Media Video 7 |
+| wmv2 | Windows Media Video 8 |
+| wmv3 | Windows Media Video 9 |
+| wmv3image | Windows Media Video 9 Image |
+| wnv1 | Winnov WNV1 |
+| wrapped_avframe | AVFrame to AVPacket passthrough |
+| ws_vqa | Westwood Studios VQA (Vector Quantized Animation) video (decoders: vqavideo ) |
+| xan_wc3 | Wing Commander III / Xan |
+| xan_wc4 | Wing Commander IV / Xxan |
+| xbin | eXtended BINary text |
+| xbm | XBM (X BitMap) image |
+| xface | X-face image |
+| xpm | XPM (X PixMap) image |
+| xwd | XWD (X Window Dump) image |
+| y41p | Uncompressed YUV 4:1:1 12-bit |
+| ylc | YUY2 Lossless Codec |
+| yop | Psygnosis YOP Video |
+| yuv4 | Uncompressed packed 4:2:0 |
+| zerocodec | ZeroCodec Lossless Video |
+| zlib | LCL (LossLess Codec Library) ZLIB |
+| zmbv | Zip Motion Blocks Video |
 
-Inspired by the industry titans: **Netflix, Apple TV, Disney+, and Plex**.
+</details>
 
-* **Glassmorphism:** Widespread use of blurred backgrounds (`backdrop-blur`) and semi-transparent layers to create a premium depth-of-field effect.
-* **Cinematic Experience:** Large, edge-to-edge backdrop images dynamically fade into the content grid.
-* **Micro-Animations:** Powered by `framer-motion`, elements gracefully slide and fade into view, completely removing jarring page loads.
-* **Responsive Layouts:** Perfectly scales from a massive 4K Smart TV down to a mobile phone.
+<details>
+<summary>Audio codecs (189)</summary>
 
----
+| Identifier and aliases | Description |
+| --- | --- |
+| 8svx_exp | 8SVX exponential |
+| 8svx_fib | 8SVX fibonacci |
+| aac | AAC (Advanced Audio Coding) (decoders: aac aac_fixed ) |
+| aac_latm | AAC LATM (Advanced Audio Coding LATM syntax) |
+| ac3 | ATSC A/52A (AC-3) (decoders: ac3 ac3_fixed ) (encoders: ac3 ac3_fixed ) |
+| acelp.kelvin | Sipro ACELP.KELVIN |
+| adpcm_4xm | ADPCM 4X Movie |
+| adpcm_adx | SEGA CRI ADX ADPCM |
+| adpcm_afc | ADPCM Nintendo Gamecube AFC |
+| adpcm_agm | ADPCM AmuseGraphics Movie AGM |
+| adpcm_aica | ADPCM Yamaha AICA |
+| adpcm_argo | ADPCM Argonaut Games |
+| adpcm_ct | ADPCM Creative Technology |
+| adpcm_dtk | ADPCM Nintendo Gamecube DTK |
+| adpcm_ea | ADPCM Electronic Arts |
+| adpcm_ea_maxis_xa | ADPCM Electronic Arts Maxis CDROM XA |
+| adpcm_ea_r1 | ADPCM Electronic Arts R1 |
+| adpcm_ea_r2 | ADPCM Electronic Arts R2 |
+| adpcm_ea_r3 | ADPCM Electronic Arts R3 |
+| adpcm_ea_xas | ADPCM Electronic Arts XAS |
+| adpcm_g722 | G.722 ADPCM (decoders: g722 ) (encoders: g722 ) |
+| adpcm_g726 | G.726 ADPCM (decoders: g726 ) (encoders: g726 ) |
+| adpcm_g726le | G.726 ADPCM little-endian (decoders: g726le ) (encoders: g726le ) |
+| adpcm_ima_acorn | ADPCM IMA Acorn Replay |
+| adpcm_ima_alp | ADPCM IMA High Voltage Software ALP |
+| adpcm_ima_amv | ADPCM IMA AMV |
+| adpcm_ima_apc | ADPCM IMA CRYO APC |
+| adpcm_ima_apm | ADPCM IMA Ubisoft APM |
+| adpcm_ima_cunning | ADPCM IMA Cunning Developments |
+| adpcm_ima_dat4 | ADPCM IMA Eurocom DAT4 |
+| adpcm_ima_dk3 | ADPCM IMA Duck DK3 |
+| adpcm_ima_dk4 | ADPCM IMA Duck DK4 |
+| adpcm_ima_ea_eacs | ADPCM IMA Electronic Arts EACS |
+| adpcm_ima_ea_sead | ADPCM IMA Electronic Arts SEAD |
+| adpcm_ima_iss | ADPCM IMA Funcom ISS |
+| adpcm_ima_moflex | ADPCM IMA MobiClip MOFLEX |
+| adpcm_ima_mtf | ADPCM IMA Capcom's MT Framework |
+| adpcm_ima_oki | ADPCM IMA Dialogic OKI |
+| adpcm_ima_qt | ADPCM IMA QuickTime |
+| adpcm_ima_rad | ADPCM IMA Radical |
+| adpcm_ima_smjpeg | ADPCM IMA Loki SDL MJPEG |
+| adpcm_ima_ssi | ADPCM IMA Simon & Schuster Interactive |
+| adpcm_ima_wav | ADPCM IMA WAV |
+| adpcm_ima_ws | ADPCM IMA Westwood |
+| adpcm_ms | ADPCM Microsoft |
+| adpcm_mtaf | ADPCM MTAF |
+| adpcm_psx | ADPCM Playstation |
+| adpcm_sbpro_2 | ADPCM Sound Blaster Pro 2-bit |
+| adpcm_sbpro_3 | ADPCM Sound Blaster Pro 2.6-bit |
+| adpcm_sbpro_4 | ADPCM Sound Blaster Pro 4-bit |
+| adpcm_swf | ADPCM Shockwave Flash |
+| adpcm_thp | ADPCM Nintendo THP |
+| adpcm_thp_le | ADPCM Nintendo THP (Little-Endian) |
+| adpcm_vima | LucasArts VIMA audio |
+| adpcm_xa | ADPCM CDROM XA |
+| adpcm_yamaha | ADPCM Yamaha |
+| adpcm_zork | ADPCM Zork |
+| alac | ALAC (Apple Lossless Audio Codec) |
+| amr_nb | AMR-NB (Adaptive Multi-Rate NarrowBand) (decoders: amrnb ) |
+| amr_wb | AMR-WB (Adaptive Multi-Rate WideBand) (decoders: amrwb ) |
+| ape | Monkey's Audio |
+| aptx | aptX (Audio Processing Technology for Bluetooth) |
+| aptx_hd | aptX HD (Audio Processing Technology for Bluetooth) |
+| atrac1 | ATRAC1 (Adaptive TRansform Acoustic Coding) |
+| atrac3 | ATRAC3 (Adaptive TRansform Acoustic Coding 3) |
+| atrac3al | ATRAC3 AL (Adaptive TRansform Acoustic Coding 3 Advanced Lossless) |
+| atrac3p | ATRAC3+ (Adaptive TRansform Acoustic Coding 3+) (decoders: atrac3plus ) |
+| atrac3pal | ATRAC3+ AL (Adaptive TRansform Acoustic Coding 3+ Advanced Lossless) (decoders: atrac3plusal ) |
+| atrac9 | ATRAC9 (Adaptive TRansform Acoustic Coding 9) |
+| avc | On2 Audio for Video Codec (decoders: on2avc ) |
+| binkaudio_dct | Bink Audio (DCT) |
+| binkaudio_rdft | Bink Audio (RDFT) |
+| bmv_audio | Discworld II BMV audio |
+| comfortnoise | RFC 3389 Comfort Noise |
+| cook | Cook / Cooker / Gecko (RealAudio G2) |
+| derf_dpcm | DPCM Xilam DERF |
+| dfpwm | DFPWM (Dynamic Filter Pulse Width Modulation) |
+| dolby_e | Dolby E |
+| dsd_lsbf | DSD (Direct Stream Digital), least significant bit first |
+| dsd_lsbf_planar | DSD (Direct Stream Digital), least significant bit first, planar |
+| dsd_msbf | DSD (Direct Stream Digital), most significant bit first |
+| dsd_msbf_planar | DSD (Direct Stream Digital), most significant bit first, planar |
+| dsicinaudio | Delphine Software International CIN audio |
+| dss_sp | Digital Speech Standard - Standard Play mode (DSS SP) |
+| dst | DST (Direct Stream Transfer) |
+| dts | DCA (DTS Coherent Acoustics) (decoders: dca ) (encoders: dca ) |
+| dvaudio | DV audio |
+| eac3 | ATSC A/52B (AC-3, E-AC-3) |
+| evrc | EVRC (Enhanced Variable Rate Codec) |
+| fastaudio | MobiClip FastAudio |
+| flac | FLAC (Free Lossless Audio Codec) |
+| g723_1 | G.723.1 |
+| g729 | G.729 |
+| gremlin_dpcm | DPCM Gremlin |
+| gsm | GSM |
+| gsm_ms | GSM Microsoft variant |
+| hca | CRI HCA |
+| hcom | HCOM Audio |
+| iac | IAC (Indeo Audio Coder) |
+| ilbc | iLBC (Internet Low Bitrate Codec) |
+| imc | IMC (Intel Music Coder) |
+| interplay_dpcm | DPCM Interplay |
+| interplayacm | Interplay ACM |
+| mace3 | MACE (Macintosh Audio Compression/Expansion) 3:1 |
+| mace6 | MACE (Macintosh Audio Compression/Expansion) 6:1 |
+| metasound | Voxware MetaSound |
+| mlp | MLP (Meridian Lossless Packing) |
+| mp1 | MP1 (MPEG audio layer 1) (decoders: mp1 mp1float ) |
+| mp2 | MP2 (MPEG audio layer 2) (decoders: mp2 mp2float ) (encoders: mp2 mp2fixed ) |
+| mp3 | MP3 (MPEG audio layer 3) (decoders: mp3float mp3 ) (encoders: libmp3lame ) |
+| mp3adu | ADU (Application Data Unit) MP3 (MPEG audio layer 3) (decoders: mp3adufloat mp3adu ) |
+| mp3on4 | MP3onMP4 (decoders: mp3on4float mp3on4 ) |
+| mp4als | MPEG-4 Audio Lossless Coding (ALS) (decoders: als ) |
+| msnsiren | MSN Siren |
+| musepack7 | Musepack SV7 (decoders: mpc7 ) |
+| musepack8 | Musepack SV8 (decoders: mpc8 ) |
+| nellymoser | Nellymoser Asao |
+| opus | Opus (Opus Interactive Audio Codec) (decoders: opus libopus ) (encoders: opus libopus ) |
+| paf_audio | Amazing Studio Packed Animation File Audio |
+| pcm_alaw | PCM A-law / G.711 A-law |
+| pcm_bluray | PCM signed 16\|20\|24-bit big-endian for Blu-ray media |
+| pcm_dvd | PCM signed 20\|24-bit big-endian |
+| pcm_f16le | PCM 16.8 floating point little-endian |
+| pcm_f24le | PCM 24.0 floating point little-endian |
+| pcm_f32be | PCM 32-bit floating point big-endian |
+| pcm_f32le | PCM 32-bit floating point little-endian |
+| pcm_f64be | PCM 64-bit floating point big-endian |
+| pcm_f64le | PCM 64-bit floating point little-endian |
+| pcm_lxf | PCM signed 20-bit little-endian planar |
+| pcm_mulaw | PCM mu-law / G.711 mu-law |
+| pcm_s16be | PCM signed 16-bit big-endian |
+| pcm_s16be_planar | PCM signed 16-bit big-endian planar |
+| pcm_s16le | PCM signed 16-bit little-endian |
+| pcm_s16le_planar | PCM signed 16-bit little-endian planar |
+| pcm_s24be | PCM signed 24-bit big-endian |
+| pcm_s24daud | PCM D-Cinema audio signed 24-bit |
+| pcm_s24le | PCM signed 24-bit little-endian |
+| pcm_s24le_planar | PCM signed 24-bit little-endian planar |
+| pcm_s32be | PCM signed 32-bit big-endian |
+| pcm_s32le | PCM signed 32-bit little-endian |
+| pcm_s32le_planar | PCM signed 32-bit little-endian planar |
+| pcm_s64be | PCM signed 64-bit big-endian |
+| pcm_s64le | PCM signed 64-bit little-endian |
+| pcm_s8 | PCM signed 8-bit |
+| pcm_s8_planar | PCM signed 8-bit planar |
+| pcm_sga | PCM SGA |
+| pcm_u16be | PCM unsigned 16-bit big-endian |
+| pcm_u16le | PCM unsigned 16-bit little-endian |
+| pcm_u24be | PCM unsigned 24-bit big-endian |
+| pcm_u24le | PCM unsigned 24-bit little-endian |
+| pcm_u32be | PCM unsigned 32-bit big-endian |
+| pcm_u32le | PCM unsigned 32-bit little-endian |
+| pcm_u8 | PCM unsigned 8-bit |
+| pcm_vidc | PCM Archimedes VIDC |
+| qcelp | QCELP / PureVoice |
+| qdm2 | QDesign Music Codec 2 |
+| qdmc | QDesign Music |
+| ra_144 | RealAudio 1.0 (14.4K) (decoders: real_144 ) (encoders: real_144 ) |
+| ra_288 | RealAudio 2.0 (28.8K) (decoders: real_288 ) |
+| ralf | RealAudio Lossless |
+| roq_dpcm | DPCM id RoQ |
+| s302m | SMPTE 302M |
+| sbc | SBC (low-complexity subband codec) |
+| sdx2_dpcm | DPCM Squareroot-Delta-Exact |
+| shorten | Shorten |
+| sipr | RealAudio SIPR / ACELP.NET |
+| siren | Siren |
+| smackaudio | Smacker audio (decoders: smackaud ) |
+| sol_dpcm | DPCM Sol |
+| sonic | Sonic |
+| speex | Speex |
+| tak | TAK (Tom's lossless Audio Kompressor) |
+| truehd | TrueHD |
+| truespeech | DSP Group TrueSpeech |
+| tta | TTA (True Audio) |
+| twinvq | VQF TwinVQ |
+| vmdaudio | Sierra VMD audio |
+| vorbis | Vorbis (decoders: vorbis libvorbis ) (encoders: vorbis libvorbis ) |
+| wavesynth | Wave synthesis pseudo-codec |
+| wavpack | WavPack |
+| westwood_snd1 | Westwood Audio (SND1) (decoders: ws_snd1 ) |
+| wmalossless | Windows Media Audio Lossless |
+| wmapro | Windows Media Audio 9 Professional |
+| wmav1 | Windows Media Audio 1 |
+| wmav2 | Windows Media Audio 2 |
+| wmavoice | Windows Media Audio Voice |
+| xan_dpcm | DPCM Xan |
+| xma1 | Xbox Media Audio 1 |
+| xma2 | Xbox Media Audio 2 |
+
+</details>
+
+<details>
+<summary>Subtitle codecs (20)</summary>
+
+| Identifier and aliases | Description |
+| --- | --- |
+| ass | ASS (Advanced SSA) subtitle (decoders: ssa ass ) (encoders: ssa ass ) |
+| dvb_subtitle | DVB subtitles (decoders: dvbsub ) (encoders: dvbsub ) |
+| dvd_subtitle | DVD subtitles (decoders: dvdsub ) (encoders: dvdsub ) |
+| eia_608 | EIA-608 closed captions (decoders: cc_dec ) |
+| hdmv_pgs_subtitle | HDMV Presentation Graphic Stream subtitles (decoders: pgssub ) |
+| jacosub | JACOsub subtitle |
+| microdvd | MicroDVD subtitle |
+| mov_text | MOV text |
+| mpl2 | MPL2 subtitle |
+| pjs | PJS (Phoenix Japanimation Society) subtitle |
+| realtext | RealText subtitle |
+| sami | SAMI subtitle |
+| stl | Spruce subtitle format |
+| subrip | SubRip subtitle (decoders: srt subrip ) (encoders: srt subrip ) |
+| subviewer | SubViewer subtitle |
+| subviewer1 | SubViewer v1 subtitle |
+| text | raw UTF-8 text |
+| vplayer | VPlayer subtitle |
+| webvtt | WebVTT subtitle |
+| xsub | XSUB |
+
+</details>
+
+<details>
+<summary>Input readers (335)</summary>
+
+| Identifier and aliases | Description |
+| --- | --- |
+| 3dostr | 3DO STR |
+| 4xm | 4X Technologies |
+| aa | Audible AA format files |
+| aac | raw ADTS AAC (Advanced Audio Coding) |
+| aax | CRI AAX |
+| ac3 | raw AC-3 |
+| ace | tri-Ace Audio Container |
+| acm | Interplay ACM |
+| act | ACT Voice file format |
+| adf | Artworx Data Format |
+| adp | ADP |
+| ads | Sony PS2 ADS |
+| adx | CRI ADX |
+| aea | MD STUDIO audio |
+| afc | AFC |
+| aiff | Audio IFF |
+| aix | CRI AIX |
+| alaw | PCM A-law |
+| alias_pix | Alias/Wavefront PIX image |
+| alp | LEGO Racers ALP |
+| amr | 3GPP AMR |
+| amrnb | raw AMR-NB |
+| amrwb | raw AMR-WB |
+| anm | Deluxe Paint Animation |
+| apc | CRYO APC |
+| ape | Monkey's Audio |
+| apm | Ubisoft Rayman 2 APM |
+| apng | Animated Portable Network Graphics |
+| aptx | raw aptX |
+| aptx_hd | raw aptX HD |
+| aqtitle | AQTitle subtitles |
+| argo_asf | Argonaut Games ASF |
+| argo_brp | Argonaut Games BRP |
+| argo_cvg | Argonaut Games CVG |
+| asf | ASF (Advanced / Active Streaming Format) |
+| asf_o | ASF (Advanced / Active Streaming Format) |
+| ass | SSA (SubStation Alpha) subtitle |
+| ast | AST (Audio Stream) |
+| au | Sun AU |
+| av1 | AV1 Annex B |
+| avi | AVI (Audio Video Interleaved) |
+| avr | AVR (Audio Visual Research) |
+| avs | Argonaut Games Creature Shock |
+| avs2 | raw AVS2-P2/IEEE1857.4 |
+| avs3 | raw AVS3-P2/IEEE1857.10 |
+| bethsoftvid | Bethesda Softworks VID |
+| bfi | Brute Force & Ignorance |
+| bfstm | BFSTM (Binary Cafe Stream) |
+| bin | Binary text |
+| bink | Bink |
+| binka | Bink Audio |
+| bit | G.729 BIT file format |
+| bitpacked | Bitpacked |
+| bmp_pipe | piped bmp sequence |
+| bmv | Discworld II BMV |
+| boa | Black Ops Audio |
+| brender_pix | BRender PIX image |
+| brstm | BRSTM (Binary Revolution Stream) |
+| c93 | Interplay C93 |
+| caf | Apple CAF (Core Audio Format) |
+| cavsvideo | raw Chinese AVS (Audio Video Standard) |
+| cdg | CD Graphics |
+| cdxl | Commodore CDXL video |
+| cine | Phantom Cine |
+| codec2 | codec2 .c2 demuxer |
+| codec2raw | raw codec2 demuxer |
+| concat | Virtual concatenation script |
+| cri_pipe | piped cri sequence |
+| data | raw data |
+| daud | D-Cinema audio |
+| dcstr | Sega DC STR |
+| dds_pipe | piped dds sequence |
+| derf | Xilam DERF |
+| dfa | Chronomaster DFA |
+| dfpwm | raw DFPWM1a |
+| dhav | Video DAV |
+| dirac | raw Dirac |
+| dnxhd | raw DNxHD (SMPTE VC-3) |
+| dpx_pipe | piped dpx sequence |
+| dsf | DSD Stream File (DSF) |
+| dsicin | Delphine Software International CIN |
+| dss | Digital Speech Standard (DSS) |
+| dts | raw DTS |
+| dtshd | raw DTS-HD |
+| dv | DV (Digital Video) |
+| dvbsub | raw dvbsub |
+| dvbtxt | dvbtxt |
+| dxa | DXA |
+| ea | Electronic Arts Multimedia |
+| ea_cdata | Electronic Arts cdata |
+| eac3 | raw E-AC-3 |
+| epaf | Ensoniq Paris Audio File |
+| exr_pipe | piped exr sequence |
+| f32be | PCM 32-bit floating-point big-endian |
+| f32le | PCM 32-bit floating-point little-endian |
+| f64be | PCM 64-bit floating-point big-endian |
+| f64le | PCM 64-bit floating-point little-endian |
+| ffmetadata | FFmpeg metadata in text |
+| film_cpk | Sega FILM / CPK |
+| filmstrip | Adobe Filmstrip |
+| fits | Flexible Image Transport System |
+| flac | raw FLAC |
+| flic | FLI/FLC/FLX animation |
+| flv | FLV (Flash Video) |
+| frm | Megalux Frame |
+| fsb | FMOD Sample Bank |
+| fwse | Capcom's MT Framework sound |
+| g722 | raw G.722 |
+| g723_1 | G.723.1 |
+| g726 | raw big-endian G.726 ("left aligned") |
+| g726le | raw little-endian G.726 ("right aligned") |
+| g729 | G.729 raw format demuxer |
+| gdv | Gremlin Digital Video |
+| gem_pipe | piped gem sequence |
+| genh | GENeric Header |
+| gif | CompuServe Graphics Interchange Format (GIF) |
+| gif_pipe | piped gif sequence |
+| gsm | raw GSM |
+| gxf | GXF (General eXchange Format) |
+| h261 | raw H.261 |
+| h263 | raw H.263 |
+| h264 | raw H.264 video |
+| hca | CRI HCA |
+| hcom | Macintosh HCOM |
+| hevc | raw HEVC video |
+| hls | Apple HTTP Live Streaming |
+| hnm | Cryo HNM v4 |
+| ico | Microsoft Windows ICO |
+| idcin | id Cinematic |
+| idf | iCE Draw File |
+| iff | IFF (Interchange File Format) |
+| ifv | IFV CCTV DVR |
+| ilbc | iLBC storage |
+| image2 | image2 sequence |
+| image2pipe | piped image2 sequence |
+| ingenient | raw Ingenient MJPEG |
+| ipmovie | Interplay MVE |
+| ipu | raw IPU Video |
+| ircam | Berkeley/IRCAM/CARL Sound Format |
+| iss | Funcom ISS |
+| iv8 | IndigoVision 8000 video |
+| ivf | On2 IVF |
+| ivr | IVR (Internet Video Recording) |
+| j2k_pipe | piped j2k sequence |
+| jacosub | JACOsub subtitle format |
+| jpeg_pipe | piped jpeg sequence |
+| jpegls_pipe | piped jpegls sequence |
+| jpegxl_pipe | piped jpegxl sequence |
+| jv | Bitmap Brothers JV |
+| kux | KUX (YouKu) |
+| kvag | Simon & Schuster Interactive VAG |
+| lavfi | Libavfilter virtual input device |
+| live_flv | live RTMP FLV (Flash Video) |
+| lmlm4 | raw lmlm4 |
+| loas | LOAS AudioSyncStream |
+| lrc | LRC lyrics |
+| luodat | Video CCTV DAT |
+| lvf | LVF |
+| lxf | VR native stream (LXF) |
+| m4v | raw MPEG-4 video |
+| matroska,webm | Matroska / WebM |
+| mca | MCA Audio Format |
+| mcc | MacCaption |
+| mgsts | Metal Gear Solid: The Twin Snakes |
+| microdvd | MicroDVD subtitle format |
+| mjpeg | raw MJPEG video |
+| mjpeg_2000 | raw MJPEG 2000 video |
+| mlp | raw MLP |
+| mlv | Magic Lantern Video (MLV) |
+| mm | American Laser Games MM |
+| mmf | Yamaha SMAF |
+| mods | MobiClip MODS |
+| moflex | MobiClip MOFLEX |
+| mov,mp4,m4a,3gp,3g2,mj2 | QuickTime / MOV |
+| mp3 | MP2/3 (MPEG audio layer 2/3) |
+| mpc | Musepack |
+| mpc8 | Musepack SV8 |
+| mpeg | MPEG-PS (MPEG-2 Program Stream) |
+| mpegts | MPEG-TS (MPEG-2 Transport Stream) |
+| mpegtsraw | raw MPEG-TS (MPEG-2 Transport Stream) |
+| mpegvideo | raw MPEG video |
+| mpjpeg | MIME multipart JPEG |
+| mpl2 | MPL2 subtitles |
+| mpsub | MPlayer subtitles |
+| msf | Sony PS3 MSF |
+| msnwctcp | MSN TCP Webcam stream |
+| msp | Microsoft Paint (MSP)) |
+| mtaf | Konami PS2 MTAF |
+| mtv | MTV |
+| mulaw | PCM mu-law |
+| musx | Eurocom MUSX |
+| mv | Silicon Graphics Movie |
+| mvi | Motion Pixels MVI |
+| mxf | MXF (Material eXchange Format) |
+| mxg | MxPEG clip |
+| nc | NC camera feed |
+| nistsphere | NIST SPeech HEader REsources |
+| nsp | Computerized Speech Lab NSP |
+| nsv | Nullsoft Streaming Video |
+| nut | NUT |
+| nuv | NuppelVideo |
+| obu | AV1 low overhead OBU |
+| ogg | Ogg |
+| oma | Sony OpenMG audio |
+| paf | Amazing Studio Packed Animation File |
+| pam_pipe | piped pam sequence |
+| pbm_pipe | piped pbm sequence |
+| pcx_pipe | piped pcx sequence |
+| pfm_pipe | piped pfm sequence |
+| pgm_pipe | piped pgm sequence |
+| pgmyuv_pipe | piped pgmyuv sequence |
+| pgx_pipe | piped pgx sequence |
+| phm_pipe | piped phm sequence |
+| photocd_pipe | piped photocd sequence |
+| pictor_pipe | piped pictor sequence |
+| pjs | PJS (Phoenix Japanimation Society) subtitles |
+| pmp | Playstation Portable PMP |
+| png_pipe | piped png sequence |
+| pp_bnk | Pro Pinball Series Soundbank |
+| ppm_pipe | piped ppm sequence |
+| psd_pipe | piped psd sequence |
+| psxstr | Sony Playstation STR |
+| pva | TechnoTrend PVA |
+| pvf | PVF (Portable Voice Format) |
+| qcp | QCP |
+| qdraw_pipe | piped qdraw sequence |
+| qoi_pipe | piped qoi sequence |
+| r3d | REDCODE R3D |
+| rawvideo | raw video |
+| realtext | RealText subtitle format |
+| redspark | RedSpark |
+| rl2 | RL2 |
+| rm | RealMedia |
+| roq | id RoQ |
+| rpl | RPL / ARMovie |
+| rsd | GameCube RSD |
+| rso | Lego Mindstorms RSO |
+| rtp | RTP input |
+| rtsp | RTSP input |
+| s16be | PCM signed 16-bit big-endian |
+| s16le | PCM signed 16-bit little-endian |
+| s24be | PCM signed 24-bit big-endian |
+| s24le | PCM signed 24-bit little-endian |
+| s32be | PCM signed 32-bit big-endian |
+| s32le | PCM signed 32-bit little-endian |
+| s337m | SMPTE 337M |
+| s8 | PCM signed 8-bit |
+| sami | SAMI subtitle format |
+| sap | SAP input |
+| sbc | raw SBC (low-complexity subband codec) |
+| sbg | SBaGen binaural beats script |
+| scc | Scenarist Closed Captions |
+| scd | Square Enix SCD |
+| sdp | SDP |
+| sdr2 | SDR2 |
+| sds | MIDI Sample Dump Standard |
+| sdx | Sample Dump eXchange |
+| ser | SER (Simple uncompressed video format for astronomical capturing) |
+| sga | Digital Pictures SGA |
+| sgi_pipe | piped sgi sequence |
+| shn | raw Shorten |
+| siff | Beam Software SIFF |
+| simbiosis_imx | Simbiosis Interactive IMX |
+| sln | Asterisk raw pcm |
+| smjpeg | Loki SDL MJPEG |
+| smk | Smacker |
+| smush | LucasArts Smush |
+| sol | Sierra SOL |
+| sox | SoX native |
+| spdif | IEC 61937 (compressed data in S/PDIF) |
+| srt | SubRip subtitle |
+| stl | Spruce subtitle format |
+| subviewer | SubViewer subtitle format |
+| subviewer1 | SubViewer v1 subtitle format |
+| sunrast_pipe | piped sunrast sequence |
+| sup | raw HDMV Presentation Graphic Stream subtitles |
+| svag | Konami PS2 SVAG |
+| svg_pipe | piped svg sequence |
+| svs | Square SVS |
+| swf | SWF (ShockWave Flash) |
+| tak | raw TAK |
+| tedcaptions | TED Talks captions |
+| thp | THP |
+| tiertexseq | Tiertex Limited SEQ |
+| tiff_pipe | piped tiff sequence |
+| tmv | 8088flex TMV |
+| truehd | raw TrueHD |
+| tta | TTA (True Audio) |
+| tty | Tele-typewriter |
+| txd | Renderware TeXture Dictionary |
+| ty | TiVo TY Stream |
+| u16be | PCM unsigned 16-bit big-endian |
+| u16le | PCM unsigned 16-bit little-endian |
+| u24be | PCM unsigned 24-bit big-endian |
+| u24le | PCM unsigned 24-bit little-endian |
+| u32be | PCM unsigned 32-bit big-endian |
+| u32le | PCM unsigned 32-bit little-endian |
+| u8 | PCM unsigned 8-bit |
+| v210 | Uncompressed 4:2:2 10-bit |
+| v210x | Uncompressed 4:2:2 10-bit |
+| vag | Sony PS2 VAG |
+| vbn_pipe | piped vbn sequence |
+| vc1 | raw VC-1 |
+| vc1test | VC-1 test bitstream |
+| vidc | PCM Archimedes VIDC |
+| vividas | Vividas VIV |
+| vivo | Vivo |
+| vmd | Sierra VMD |
+| vobsub | VobSub subtitle format |
+| voc | Creative Voice |
+| vpk | Sony PS2 VPK |
+| vplayer | VPlayer subtitles |
+| vqf | Nippon Telegraph and Telephone Corporation (NTT) TwinVQ |
+| w64 | Sony Wave64 |
+| wav | WAV / WAVE (Waveform Audio) |
+| wc3movie | Wing Commander III movie |
+| webm_dash_manifest | WebM DASH Manifest |
+| webp_pipe | piped webp sequence |
+| webvtt | WebVTT subtitle |
+| wsaud | Westwood Studios audio |
+| wsd | Wideband Single-bit Data (WSD) |
+| wsvqa | Westwood Studios VQA |
+| wtv | Windows Television (WTV) |
+| wv | WavPack |
+| wve | Psion 3 audio |
+| xa | Maxis XA |
+| xbin | eXtended BINary text (XBIN) |
+| xbm_pipe | piped xbm sequence |
+| xmv | Microsoft XMV |
+| xpm_pipe | piped xpm sequence |
+| xvag | Sony PS3 XVAG |
+| xwd_pipe | piped xwd sequence |
+| xwma | Microsoft xWMA |
+| yop | Psygnosis YOP |
+| yuv4mpegpipe | YUV4MPEG pipe |
+
+</details>
+
+<!-- /media-inventory -->
+
+### Playback checks
+
+On 13 December 2026, Chrome played a transcoded public HTTP Malappuram Cable Vision feed for 120.3 seconds and HTTPS DW Español for 122.8 seconds after startup. Both advanced through consecutive live segments with no recorded stalls, freezes, backwards jumps or 15-second repeats. Chrome reported 2 dropped frames out of 3,013 and 3 out of 6,147 respectively. The HTTPS conversion reduced its output limit to 240p under load. These samples cover two public streams on one device. High-resolution input can require lower output resolution. No 4K real-time conversion guarantee is implied.
+
+Run `node scripts/media-inventory.mjs --write` from `frontend` after rebuilding the HTTP player to refresh these tables. Run the same command without `--write` to verify them.
 
 ## 🛠 Technology Stack
 
@@ -200,35 +995,11 @@ npm ci
 npm run test:player
 npm run test:catalog
 npm run build:http
+node scripts/media-inventory.mjs
 npm run build
 ```
 
 Publish only `frontend/out/http` to the dedicated HTTP host. Configure `NEXT_PUBLIC_HTTP_PLAYER_ORIGIN=http://ipgenz-live.surge.sh` in the production Vercel frontend before building it. Leave this variable unset to disable the HTTP handoff. A Git push updates the connected Vercel project. The static player is a separate deployment. Follow the [release checklist](docs/local-player.md#release-checklist) after each change.
-
----
-
-## 🚀 Roadmap
-
-### Phase 1 (Completed) ✅
-* User Authentication & JWT Security.
-* Profile Management with PIN Locking.
-* Xtream Codes API Provider Sync.
-* Next.js Frontend with Netflix-style UI.
-* Browser playback for live TV, movies and series.
-* Global search & TMDB Metadata integration.
-* Demo User Lockdown capabilities.
-
-### Phase 2 (In Progress) ⏳
-* **M3U File Parsing Engine:** Robust support for massive local/remote `.m3u` files.
-* **EPG (XMLTV) Parsing:** Advanced electronic program guide rendering.
-* **Downloads:** Offline caching of movies and episodes.
-* **Advanced Player Features:** Multi-audio track selection and embedded subtitle toggling via the UI.
-
-### Phase 3 (Planned) 📅
-* Native Android TV / Google TV APK via React Native.
-* Multi-View support for sports events (4x4 grid).
-* Recommendation Engine (AI-based watch suggestions).
-* Advanced stream health probing (FFmpeg/FFprobe backend integration).
 
 ---
 
