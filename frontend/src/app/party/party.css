@@ -3,7 +3,7 @@
   background:radial-gradient(ellipse at 20% -10%,#4c2035a1,transparent 46%),#09090e;
   color:#fafafa; min-height:100dvh; padding:0 clamp(16px,5vw,96px) 60px;
 }
-.party-brand, .party-row, .party-code { display:flex; align-items:center; gap:12px; flex-wrap:wrap }
+.party-brand, .party-row { display:flex; align-items:center; gap:12px; flex-wrap:wrap }
 .party-brand { min-height:80px; justify-content:space-between; border-bottom:1px solid var(--line); margin-bottom:24px }
 .party-brand a,.party-brand span,.party-kicker { display:inline-flex; align-items:center; gap:8px; font-size:1.2rem; font-weight:850; letter-spacing:-.04em }
 .party-brand span:last-child,.party-kicker { font-size:12px; color:#fda4af; text-transform:uppercase; font-weight:700; letter-spacing:.12em }
@@ -22,7 +22,7 @@
 }
 .private-party button:hover { background:#ffffff20; border-color:#ffffff52 }
 .private-party button:disabled { opacity:.45; cursor:default }
-.private-party button:focus-visible,.private-party input:focus-visible,.private-party textarea:focus-visible { outline:2px solid #fb7185; outline-offset:2px }
+.private-party button:focus-visible,.private-party input:focus-visible { outline:2px solid #fb7185; outline-offset:2px }
 .private-party .party-primary { background:#dc1836; border-color:#ff67783b }
 .private-party .party-primary:hover { background:#f12642 }
 .private-party .party-end { background:#c81b3525; color:#ffb1bc }
@@ -31,20 +31,25 @@
 .party-tabs { display:flex; padding:4px; background:#0c0c12; border-radius:15px; gap:4px; margin-bottom:20px }
 .party-tabs button { flex:1; border:none; background:transparent }
 .party-sheet label { display:block; font-size:14px; font-weight:600; margin:16px 0 }
-.party-sheet input,.party-sheet textarea {
+.party-sheet input {
   display:block; width:100%; min-width:0; font:inherit; padding:13px; margin:8px 0;
   background:#0d0d12; border:1px solid var(--line); border-radius:12px; color:#fff
 }
-.party-sheet textarea { font-size:13px; overflow-wrap:anywhere; resize:vertical }
+.party-sheet .party-short { font:700 22px ui-monospace,monospace; text-align:center; letter-spacing:.25em; text-transform:uppercase }
 .party-landing .party-primary { padding:15px; width:100%; margin:8px 0 }
 .private-party p[role=alert] { color:#fecdd3; background:#fb718515; padding:12px 15px; border-radius:12px; overflow-wrap:anywhere }
 .party-top { justify-content:space-between; margin-bottom:18px }
 .party-top h1,.private-party h2 { font-size:clamp(25px,2.8vw,40px); font-weight:750; letter-spacing:-.04em; overflow-wrap:anywhere }
 .party-top small { margin-top:0 }
-.party-invite { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:24px; margin-bottom:20px; background:#201a22 }
-.party-invite h3 { font-weight:700; font-size:16px }
-.party-invite p { font-size:13px }
-.party-code textarea { flex:1; min-width:155px }
+.party-id,.party-request { padding:12px 16px; border-radius:18px; background:var(--panel); border:1px solid var(--line) }
+.party-id { gap:8px; max-width:100% }
+.party-id strong { display:block; font:750 23px ui-monospace,monospace; letter-spacing:.15em; user-select:all; margin-right:6px }
+.party-id button { padding:10px 12px }
+.party-id [role=status] { font-size:13px; color:#fda4af; overflow-wrap:anywhere }
+.party-id [role=status]:empty { display:none }
+.party-request { margin-bottom:14px; border-color:#fb71854d }
+.party-request p { margin:0 auto 0 0; overflow-wrap:anywhere }
+.party-request strong { color:white }
 .party-wait { margin:7vh auto; max-width:580px }
 .party-tools { margin:16px 0 }
 .party-tools svg { width:18px; height:18px }
@@ -78,8 +83,11 @@
   .party-stage:has(.party-empty) { aspect-ratio:auto }
 }
 @media (max-width:760px) {
+  .party-id { order:3; width:100%; justify-content:space-between }
+  .party-id button { flex:auto }
+  .party-request p { flex-basis:100% }
   .party-brand { min-height:64px }
-  .party-landing,.party-invite { grid-template-columns:minmax(0,1fr) }
+  .party-landing { grid-template-columns:minmax(0,1fr) }
   .party-landing h1 { margin:12px 0 }
   .party-tools { display:grid; grid-template-columns:1fr 1fr; gap:7px }
   .party-tools button { font-size:12px; padding:10px 5px }

@@ -27,7 +27,7 @@ test('six-character code admits only the intended guest and discards completed e
   expect(() => send('wait',{...guest,token:'wrong'})).toThrow();
   expect(send('wait',guest)).toEqual({offer:'ipg1.one'});
   send('reply',{...guest,packet:'ipg1.two'});
-  expect(() => send('reply',{...guest,packet:'ipg1.two'})).toThrow();
+  expect(() => send('reply',{...guest,packet:'ipg1.changed'})).toThrow();
   expect(send('poll',owner)).toEqual({waiting:[{id:guest.id,name:'Mira',invited:true,reply:'ipg1.two'}]});
   send('done',approve);
   expect(send('poll',owner)).toEqual({waiting:[]});
@@ -52,4 +52,22 @@ test('rejects expired or declined requests, stale codes and invalid signals', ()
 test('limits repeated guessing attempts', () => {
   for(let i=0;i<30;i++) expect(() => send('join',{code:'------',name:'Guest'})).toThrow(/expired/)
   expect(() => send('join',{code:'------',name:'Guest'})).toThrow(/Too many/)
+});
+
+test('network retries return the same seat and keep fresh connection messages', () => {
+  const owner = send('create') as { code: string; token: string };
+  const join = { code: owner.code, name: 'Jess', requestId: 'a'.repeat(32) };
+  const ticket = send('join', join) as { id: string; token: string };
+  expect(send('join', join)).toEqual(ticket);
+  const offer = { ...owner, id:ticket.id, packet:'ipg1.offer' };
+  const answer = { ...ticket, code:owner.code, packet:'ipg1.answer' };
+  send('admit',offer);
+  expect(send('admit',offer)).toEqual({done:true});
+  send('reply',answer);
+  expect(send('reply',answer)).toEqual({done:true});
+  expect(send('poll',owner)).toEqual({waiting:[{id:ticket.id,name:'Jess',invited:true,reply:answer.packet}]});
+  send('done',{...owner,id:ticket.id});
+  const resume = { code:owner.code, name:'Jess', resume:ticket.id };
+  const retry = send('join',resume) as {id:string};
+  expect(send('poll',owner)).toEqual({waiting:[{id:retry.id,name:'Jess',invited:false,resume:ticket.id}]});
 });

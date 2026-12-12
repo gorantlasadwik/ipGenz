@@ -2,6 +2,36 @@ import { test } from 'node:test'
 import { strict as assert } from 'node:assert'
 import { encodePacket, decodePacket, isSession, type Packet } from '../src/lib/partySignal'
 import { adjust, budget, cameraSize, cap, Monitor } from '../src/lib/partyQuality'
+import { joinRoom, roomCode } from '../src/lib/partyLobby'
+
+test('room codes accept links and readable separators, excluding ambiguous characters', () => {
+  assert.equal(roomCode('https://ip-genz.vercel.app/party#k7m4qp'), 'K7M4QP')
+  assert.equal(roomCode(' k7m-4qp '), 'K7M4QP')
+  for (const bad of ['abc', 'ABCDEFG', 'IL0QO1', '!!!!!?', '']) assert.equal(roomCode(bad), '')
+})
+
+test('a lost response reuses the same request and a host decline stops retries', async () => {
+  const original = globalThis.fetch
+  const actions: string[] = []
+  const keys: string[] = []
+  globalThis.fetch = async (_, options) => {
+    const data = JSON.parse(String(options?.body))
+    actions.push(data.action)
+    if (data.action === 'join') {
+      keys.push(data.requestId)
+      if (keys.length === 1) throw new TypeError('Lost response')
+      return Response.json({id:'test',token:'token'})
+    }
+    if (data.action === 'wait') return Response.json({ declined:true })
+    return Response.json({done:true})
+  }
+  try {
+    await assert.rejects(joinRoom('K7M4QP', 'Guest', () => {}, new AbortController().signal), /declined/)
+    assert.match(keys[0], /^[a-f0-9]{32}$/)
+    assert.equal(keys[0], keys[1])
+    assert.deepEqual(actions, ['join','join','wait','cancel'])
+  } finally { globalThis.fetch = original }
+})
 
 const example: Packet = {
   room: crypto.randomUUID(), seat: crypto.randomUUID(), name: 'Mira', title: 'Movie 🍿', type: 'offer',

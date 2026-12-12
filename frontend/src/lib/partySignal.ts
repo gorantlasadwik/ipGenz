@@ -19,7 +19,7 @@ export function cleanName(input: unknown, fallback: string) {
   return typeof input === 'string' && input.trim() ? input.trim().slice(0, 36) : fallback
 }
 
-// Manual signaling. Only the URL fragment travels to the guest, never the API.
+// The matching API holds these signaling messages only during a handshake.
 // Keep both compressed and expanded messages bounded before parsing.
 export async function encodePacket(info: Packet) {
   const json = new Blob([JSON.stringify(info)])
@@ -50,12 +50,12 @@ export async function decodePacket(input: string, expected: Packet['type']): Pro
     if (p?.type !== expected || !validId(p.room) || !validId(p.seat) || !isSession(p.sdp)) throw Error()
     return { room: p.room, seat: p.seat, name: cleanName(p.name, 'Guest'), title: cleanName(p.title, 'Movie night'), type: expected, sdp: p.sdp }
   } catch {
-    throw new Error(expected === 'offer' ? 'Paste the complete invite from your host.' : 'Paste the complete reply code from your friend.')
+    throw new Error('The connection message was incomplete. Request to join again.')
   }
 }
 
-export async function gather(pc: RTCPeerConnection, type: Packet['type']) {
-  await pc.setLocalDescription(type === 'offer' ? await pc.createOffer() : await pc.createAnswer())
+export async function gather(pc: RTCPeerConnection, type: Packet['type'], iceRestart = false) {
+  await pc.setLocalDescription(type === 'offer' ? await pc.createOffer({ iceRestart }) : await pc.createAnswer())
   if (pc.iceGatheringState !== 'complete') {
     await new Promise<void>(resolve => {
       const finish = () => {

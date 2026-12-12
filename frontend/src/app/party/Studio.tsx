@@ -71,7 +71,8 @@ function QueueVideo({ item, room, next }: { item: Item; room: Party; next: () =>
       else setWarning('This file has no readable video track. Try a different video or share another tab.')
     }
     const playing = () => {
-      if (capture) return
+      room.setQueue(true)
+      if (capture?.active) return
       try {
         capture = (el.captureStream || el.mozCaptureStream)?.call(el)
         if (!capture) throw new Error()
@@ -115,13 +116,14 @@ export function Studio({ room, view }: { room: Party; view: PartyView }) {
   const [auto, autoplay] = useState(true)
   const [chosen, setChosen] = useState('')
   const input = useRef<HTMLInputElement>(null)
-  const presenting = members.filter(m => m.tracks.screen)
+  const presenting = members.filter(m => m.tracks.screen || m.hasQueue)
   const active = presenting.find(m => m.id === chosen) || presenting[0]
   const sharing = !!local.screen || !!items.length
 
   async function toggle(key: 'mic' | 'camera' | 'screen') {
     warn('')
     if (key === 'screen' && sharing) {
+      room.setQueue(false)
       load([])
       room.publish({ screen: undefined, sound: undefined })
       return
@@ -160,6 +162,7 @@ export function Studio({ room, view }: { room: Party; view: PartyView }) {
     if (!list.length) return
     warn('')
     select(0)
+    room.setQueue(true)
     load(list)
   }
 
@@ -185,10 +188,12 @@ export function Studio({ room, view }: { room: Party; view: PartyView }) {
         <div className="party-stage">
           {items.length > 0 ? <QueueVideo key={index} item={items[index]} room={room} next={() => {
             if (auto && index + 1 < items.length) select(index + 1)
+            else room.setQueue(false)
           }}/> : local.screen ? <div className="party-empty">
             <MonitorUp/><h2>Sharing {local.sound ? 'video and audio' : 'video'}</h2>
             <p>Everyone in this room can see the selected surface. Control playback in its original tab.</p>
-          </div> : active ? <LiveTrack title={active.name + '’s shared video'} large video={active.tracks.screen} sound={active.tracks.sound}/> :
+          </div> : active && !active.tracks.screen ?
+            <div className="party-empty" role="status"><Clapperboard/><h2>Loading the next video…</h2></div> : active ? <LiveTrack title={active.name + '’s shared video'} large video={active.tracks.screen} sound={active.tracks.sound}/> :
             <div className="party-empty"><Clapperboard/>
               <h2>Choose what to watch</h2>
               <p>Open a movie or series in <a href="/home" target="_blank" rel="noopener noreferrer">another ipGenz tab</a>. Choose Share tab or screen and include tab audio. Use headphones to prevent echo.</p>
@@ -200,9 +205,9 @@ export function Studio({ room, view }: { room: Party; view: PartyView }) {
           <div className="party-row">
             <strong>Up next · {index + 1} / {items.length}</strong>
             <label><input type="checkbox" checked={auto} onChange={e => autoplay(e.target.checked)}/> Autoplay</label>
-            <button disabled={index + 1 >= items.length} onClick={() => select(index + 1)}>Next <SkipForward size={15}/></button>
+            <button disabled={index + 1 >= items.length} onClick={() => { room.setQueue(true); select(index + 1) }}>Next <SkipForward size={15}/></button>
           </div>
-          {items.map((item,n) => <button key={n} aria-pressed={n === index} onClick={() => select(n)}>{n+1}. {item.label}</button>)}
+          {items.map((item,n) => <button key={n} aria-pressed={n === index} onClick={() => { room.setQueue(true); select(n) }}>{n+1}. {item.label}</button>)}
         </div>}
         {!sharing && presenting.length > 0 && <div className="party-row">
           {presenting.map(person => <button key={person.id} aria-pressed={active.id === person.id}

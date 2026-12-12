@@ -19,9 +19,10 @@ type Ticket = {
   reply?: string;
   declined?: boolean;
   resume?: string;
+  requestId?: string;
 };
 type Lobby = { owner: string; expires: number; tickets: Map<string, Ticket> };
-type Input = { action: string; code?: string; token?: string; id?: string; name?: string; resume?: string; packet?: string };
+type Input = { action: string; requestId?: string; code?: string; token?: string; id?: string; name?: string; resume?: string; packet?: string };
 type Address = { ip: string; headers: { 'x-forwarded-for'?: string } };
 
 function packet(value?: string) {
@@ -83,10 +84,17 @@ export class PartyController implements OnModuleDestroy {
     const room = this.rooms.get(code);
     if (!room || room.expires <= now) throw missing();
     if (action === 'join') {
+      // A lost response during a network switch must not create two waiting guests.
+      const requestId = typeof body.requestId === 'string' && /^[a-f0-9]{32}$/.test(body.requestId) ? body.requestId : undefined;
+      if (requestId) {
+        for (const ticket of room.tickets.values()) {
+          if (ticket.requestId === requestId && ticket.expires > now) return { id: ticket.id, token: ticket.token };
+        }
+      }
       if (room.tickets.size >= 6) throw limit();
       if (typeof body.name !== 'string' || !body.name.trim() || body.name.length > 36) throw new BadRequestException();
       const resume = typeof body.resume === 'string' && /^[A-Za-z0-9_-]{32}$/.test(body.resume) ? body.resume : undefined;
-      const ticket = { resume, id: secret(), name: body.name.trim(), token: secret(), expires: now + 90000 };
+      const ticket = { requestId, resume, id: secret(), name: body.name.trim(), token: secret(), expires: now + 90000 };
       room.tickets.set(ticket.id, ticket);
       return { id: ticket.id, token: ticket.token };
     }
@@ -100,6 +108,7 @@ export class PartyController implements OnModuleDestroy {
       }
       if (ticket.declined) return { declined: true };
       if (action === 'wait') return { offer: ticket.offer };
+      if (ticket.reply && ticket.reply === body.packet) return { done: true };
       if (!ticket.offer || ticket.reply) throw new BadRequestException();
       ticket.reply = packet(body.packet);
       ticket.offer = undefined;
@@ -124,6 +133,8 @@ export class PartyController implements OnModuleDestroy {
       ticket.declined = true;
       ticket.offer = ticket.reply = undefined;
       ticket.expires = now + 12000;
+    } else if (action === 'admit' && !ticket.declined && (ticket.reply || (ticket.offer && ticket.offer === body.packet))) {
+      return { done: true };
     } else if (action === 'admit' && !ticket.declined && !ticket.offer && !ticket.reply) {
       ticket.offer = packet(body.packet);
       ticket.expires = now + 45000;

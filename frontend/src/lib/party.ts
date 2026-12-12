@@ -9,6 +9,7 @@ export type Participant = {
   id: string
   name: string
   connected: boolean
+  hasQueue?: boolean
   stats?: Feedback
   cameraKbps?: number
   tracks: Media
@@ -21,17 +22,22 @@ type Peer = {
   senders: RTCRtpSender[]
   timeout?: ReturnType<typeof setTimeout>
   interval?: ReturnType<typeof setInterval>
+  repair?: ReturnType<typeof setTimeout>
+  initiator: boolean
+  repairing?: boolean
   quality: Quality
   monitor: Monitor
   needsFallback?: boolean
 }
-const disconnected = 'Direct connection failed. Check that everyone is on the same reachable network, then create a fresh invite.'
+const disconnected = 'No direct route to a friend. Try another network or rejoin using the room code. Media relays are off.'
 const id = () => crypto.randomUUID()
 
 export class Party {
   private peers = new Map<string, Peer>()
   private local: Media = {}
   private captureLevel = 0
+  private queue = false
+  recover?: () => Promise<void>
   private closed = false
   private notice = ''
   private pending = ''
@@ -39,7 +45,7 @@ export class Party {
   readonly self: string
   readonly title: string
 
-  constructor(readonly name: string, title: string, private update: (view: PartyView) => void, invite?: Packet) {
+  constructor(readonly name: string, title: string, private update: (view: PartyView) => void, invite?: Packet, private internet = true) {
     this.room = invite?.room || id()
     this.self = invite?.seat || host
     this.title = invite?.title || title
@@ -58,8 +64,14 @@ export class Party {
     if (peer?.channel.readyState === 'open') peer.channel.send(JSON.stringify(data))
   }
 
+  setQueue(value: boolean) {
+    if (this.closed || this.queue === value) return
+    this.queue = value
+    for (const peer of this.peers.values()) this.presence(peer)
+  }
+
   private presence(peer: Peer) {
-    this.send(peer, { type: 'presence', name: this.name, slots: slots.filter(s => this.local[s]?.readyState === 'live') })
+    this.send(peer, { type: 'presence', name: this.name, queue: this.queue, slots: slots.filter(s => this.local[s]?.readyState === 'live') })
   }
 
   // Four fixed send/receive slots avoid negotiating another offer every time
@@ -90,6 +102,7 @@ export class Party {
 
   private async sample(peer: Peer) {
     try {
+      if (peer.repairing) this.send(peer, { type: 'ping' })
       const stats = peer.monitor.sample(await peer.pc.getStats())
       if (!peer.info.connected) return
       peer.info.stats = stats
@@ -102,7 +115,7 @@ export class Party {
     const camera = this.local.camera
     if (!camera?.applyConstraints) return
     const peers = [...this.peers.values()]
-    const sharing = !!this.local.screen || peers.some(p => p.info.tracks.screen)
+    const sharing = this.queue || !!this.local.screen || peers.some(p => p.info.hasQueue || p.info.tracks.screen)
     const level = Math.max(sharing ? 1 : 0, ...peers.map(p => p.needsFallback ? p.quality.level : 0))
     if (this.captureLevel === level) return
     this.captureLevel = level
@@ -115,7 +128,7 @@ export class Party {
   }
 
   private tune(peer: Peer) {
-    const presenting = !!this.local.screen || [...this.peers.values()].some(p => p.info.tracks.screen)
+    const presenting = this.queue || !!this.local.screen || [...this.peers.values()].some(p => p.info.hasQueue || p.info.tracks.screen)
     const requested = peer.senders.map(async (sender, slot) =>
       !sender.track || cap(sender, slot, peer.quality.level, presenting))
     void Promise.all(requested).then(result => {
@@ -145,16 +158,19 @@ export class Party {
   private connect(seat: string, initiator: boolean) {
     if (this.closed || this.peers.has(seat) || this.peers.size >= maxGuests || seat === this.self)
       throw new Error('This room has no available seat.')
-    const pc = new RTCPeerConnection({ iceServers: [], bundlePolicy: 'max-bundle' })
+    const pc = new RTCPeerConnection({ iceServers: this.internet ? [{ urls: 'stun:stun.cloudflare.com:3478' }] : [], bundlePolicy: 'max-bundle' })
     if (initiator) for (const slot of slots)
       pc.addTransceiver(slot === 'mic' || slot === 'sound' ? 'audio' : 'video', { direction: 'sendrecv' })
     const channel = pc.createDataChannel('ipgenz-party', { negotiated: true, id: 0 })
-    const peer: Peer = { pc, channel, senders: [], monitor: new Monitor(), quality: { level: 0, good: 0 }, info: { id: seat, name: seat === host ? 'Host' : 'Guest', connected: false, tracks: {} } }
+    const peer: Peer = { pc, channel, initiator, senders: [], monitor: new Monitor(), quality: { level: 0, good: 0 }, info: { id: seat, name: seat === host ? 'Host' : 'Guest', connected: false, tracks: {} } }
     this.peers.set(seat, peer)
     const ready = () => this.peers.get(seat) === peer
     channel.onopen = () => {
       if (!ready()) return
       clearTimeout(peer.timeout)
+      clearTimeout(peer.repair)
+      peer.repair = undefined
+      peer.repairing = false
       peer.info.connected = true
       peer.interval = setInterval(() => void this.sample(peer), 4000)
       void this.sample(peer)
@@ -177,7 +193,14 @@ export class Party {
     }
     channel.onclose = () => { if (ready()) this.drop(seat, peer.info.name + ' left the room.') }
     const check = () => {
-      if (ready() && (pc.connectionState === 'failed' || pc.iceConnectionState === 'failed')) this.drop(seat, disconnected)
+      if (!ready()) return
+      if (peer.info.connected && pc.connectionState === 'connected' && ['connected','completed'].includes(pc.iceConnectionState)) {
+        this.restored(peer)
+        return
+      }
+      const weak = [pc.connectionState, pc.iceConnectionState].some(s => s === 'failed' || s === 'disconnected')
+      if (!weak || peer.repair || peer.repairing) return
+      peer.repair = setTimeout(() => this.repair(peer), 3500)
     }
     pc.onconnectionstatechange = check
     pc.oniceconnectionstatechange = check
@@ -185,10 +208,62 @@ export class Party {
     return peer
   }
 
-  private watch(peer: Peer) {
-    if (!peer.info.connected) peer.timeout = setTimeout(() => {
-      if (this.peers.get(peer.info.id) === peer && !peer.info.connected) this.drop(peer.info.id, disconnected)
+  private restored(peer: Peer) {
+    clearTimeout(peer.repair)
+    peer.repair = undefined
+    if (!peer.repairing) return
+    peer.repairing = false
+    this.notice = ''
+    this.emit()
+  }
+
+  private repair(peer: Peer) {
+    const seat = peer.info.id
+    if (this.peers.get(seat) !== peer || peer.repairing) return
+    peer.repairing = true
+    this.notice = 'Looking for a new direct route to ' + peer.info.name + '…'
+    this.emit()
+    clearTimeout(peer.timeout)
+    clearTimeout(peer.repair)
+    peer.repair = setTimeout(() => {
+      if (this.peers.get(seat) === peer) this.drop(seat, disconnected)
     }, 35000)
+    if (seat === host) {
+      void this.recover?.().catch(() => {
+        if (this.peers.get(seat) === peer && peer.repairing) this.drop(seat, disconnected)
+      })
+    } else if (!this.hosting && peer.initiator) {
+      void this.restart(peer).then(sdp => this.send(this.peers.get(host), { type:'offer', seat, sdp }))
+        .catch(() => { if (this.peers.get(seat) === peer) this.drop(seat, disconnected) })
+    }
+  }
+
+  private async restart(peer: Peer) {
+    return gather(peer.pc, 'offer', true)
+  }
+
+  async retryOffer(seat: string) {
+    const peer = this.peers.get(seat)
+    if (!this.hosting || !peer || peer.pc.signalingState !== 'stable') throw new Error('Guest left.')
+    const sdp = await this.restart(peer)
+    return encodePacket({ type:'offer', seat, room:this.room, title:this.title, name:this.name, sdp })
+  }
+
+  async cancelRetry(seat: string) {
+    const pc = this.peers.get(seat)?.pc
+    if (pc?.signalingState === 'have-local-offer') {
+      await pc.setLocalDescription({ type: 'rollback' }).catch(() => {})
+    }
+  }
+
+  hasSeat(seat: string) { return this.peers.has(seat) }
+
+  private watch(peer: Peer) {
+    clearTimeout(peer.timeout)
+    if (!peer.info.connected && !peer.repairing) peer.timeout = setTimeout(() => {
+      // Some networks silently discard connection checks without reporting a failure.
+      if (!peer.info.connected) this.repair(peer)
+    }, 18000)
   }
 
   private async answer(peer: Peer, sdp: string) {
@@ -200,6 +275,9 @@ export class Party {
   private async receive(peer: Peer, text: string) {
     const msg = JSON.parse(text)
     const from = peer.info.id
+    // Some browsers keep the connection state unchanged across a successful ICE restart.
+    if (msg?.type === 'ping') return this.send(peer, { type: 'pong' })
+    if (msg?.type === 'pong' && peer.repairing && peer.info.connected) return this.restored(peer)
     if (msg?.type === 'feedback' && Number.isFinite(msg.loss) && Number.isFinite(msg.jitter) &&
         msg.loss >= 0 && msg.loss <= 100 && msg.jitter >= 0 && msg.jitter <= 60000) {
       const before = peer.quality.level
@@ -213,9 +291,12 @@ export class Party {
       slots.forEach((key, i) => {
         if (msg.slots.includes(key)) tracks[key] = transceivers[i]?.receiver.track
       })
-      const changed = !!tracks.screen !== !!peer.info.tracks.screen
-      peer.info = { ...peer.info, name: cleanName(msg.name, 'Guest'), tracks }
-      if (changed) for (const other of this.peers.values()) if (other.info.connected) this.tune(other)
+      const changed = !!tracks.screen !== !!peer.info.tracks.screen || !!peer.info.hasQueue !== (msg.queue === true)
+      peer.info = { ...peer.info, name: cleanName(msg.name, 'Guest'), hasQueue: msg.queue === true, tracks }
+      if (changed) {
+        this.adjustCamera()
+        for (const other of this.peers.values()) if (other.info.connected) this.tune(other)
+      }
       this.emit()
       return
     }
@@ -232,7 +313,9 @@ export class Party {
     if (from !== host) return
     if (msg.type === 'left') { this.drop(target); return }
     const existing = this.peers.get(target)
-    if (signal && msg.type === 'answer' && existing?.pc.signalingState === 'have-local-offer') {
+    if (signal && msg.type === 'offer' && existing?.pc.signalingState === 'stable') {
+      this.send(peer, { type: 'answer', seat: target, sdp: await this.answer(existing, msg.sdp) })
+    } else if (signal && msg.type === 'answer' && existing?.pc.signalingState === 'have-local-offer') {
       await existing.pc.setRemoteDescription({ type: 'answer', sdp: msg.sdp })
     } else if (!existing && (msg.type === 'meet' || (signal && msg.type === 'offer'))) {
       const call = msg.type === 'meet'
@@ -256,22 +339,24 @@ export class Party {
 
   async join(offer: Packet) {
     if (this.hosting || offer.seat !== this.self || offer.room !== this.room) throw new Error('This invitation does not match.')
-    const peer = this.connect(host, false)
+    const peer = this.peers.get(host) || this.connect(host, false)
     peer.info.name = offer.name
+    this.watch(peer)
     const sdp = await this.answer(peer, offer.sdp)
     return encodePacket({ ...offer, type: 'answer', name: this.name, sdp })
   }
 
-  async accept(code: string) {
+  async accept(code: string, seat = this.pending) {
     const reply = await decodePacket(code, 'answer')
-    const peer = this.peers.get(this.pending)
-    if (!this.hosting || reply.room !== this.room || reply.seat !== this.pending || !peer)
+    const peer = this.peers.get(seat)
+    if (!this.hosting || reply.room !== this.room || reply.seat !== seat || !peer)
       throw new Error('This reply is for another invitation. Ask your friend for the latest code.')
     peer.info.name = reply.name
     await peer.pc.setRemoteDescription({ type: 'answer', sdp: reply.sdp })
-    this.pending = ''
+    if (this.pending === seat) this.pending = ''
     this.watch(peer)
     this.emit()
+    return seat
   }
 
   cancelInvite() {
@@ -286,11 +371,12 @@ export class Party {
     this.peers.delete(seat)
     clearTimeout(peer.timeout)
     clearInterval(peer.interval)
+    clearTimeout(peer.repair)
     peer.info.connected = false
     peer.channel.close()
     peer.pc.close()
     if (this.hosting) for (const other of this.peers.values()) this.send(other, { type: 'left', seat })
-    if (peer.info.tracks.screen) for (const other of this.peers.values()) this.tune(other)
+    if (peer.info.tracks.screen || peer.info.hasQueue) for (const other of this.peers.values()) this.tune(other)
     this.adjustCamera()
     this.notice = message
     this.emit()
@@ -304,6 +390,7 @@ export class Party {
     for (const peer of all) {
       clearTimeout(peer.timeout)
       clearInterval(peer.interval)
+      clearTimeout(peer.repair)
       peer.info.connected = false
       this.send(peer, { type: 'bye' })
       peer.channel.close()
