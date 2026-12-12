@@ -18,6 +18,11 @@ const nextConfig: NextConfig = {
 export default function config(phase: string): NextConfig {
   // Also prepare the decoder when hosting runs "next build" directly.
   if (phase === PHASE_DEVELOPMENT_SERVER || phase === PHASE_PRODUCTION_BUILD) {
+    // Self-host the single-thread core for browsers without cross-origin isolation.
+    const ffmpeg = join(process.cwd(), "public", "ffmpeg");
+    mkdirSync(ffmpeg, { recursive: true });
+    cpSync(require.resolve("@ffmpeg/core"), join(ffmpeg, "ffmpeg-core.js"));
+    cpSync(require.resolve("@ffmpeg/core/wasm"), join(ffmpeg, "ffmpeg-core.wasm"));
     const source = dirname(require.resolve("@cbingb666/libmedia"));
     const target = join(process.cwd(), "public", "libmedia");
     mkdirSync(target, { recursive: true });

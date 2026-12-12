@@ -115,3 +115,46 @@ test('preserve variant selection, buffer whole packets, and cancel manifest refr
   } finally { ctrl.abort() }
   assert.equal(await input!.queue.read(new Uint8Array(5)), -1048576)
 })
+
+test('browser-readable HTTP remains on the original port for HLS segments', () => {
+  const base = 'http://example.org:8000/test/live.m3u8'
+  assert.equal(parseIndex(playlist(1, 2), base)?.parts[0].url, 'http://example.org:8000/test/1.ts')
+  assert.throws(() => parseIndex(playlist(1, 2).replace('1.ts', 'http://elsewhere.test/1.ts'), base))
+})
+
+test('transcoded segments stay ordered when conversion times differ', async () => {
+  let release!: () => void
+  const blocked = new Promise<void>(resolve => { release = resolve })
+  const q = new SegmentQueue(index(1, 2), async url => new Uint8Array([id(url)]), async data => {
+    if (data[0] === 1) await blocked
+    else release()
+    return new Uint8Array([data[0] + 10])
+  })
+  assert.deepEqual(await chunk(q), [11])
+  assert.deepEqual(await chunk(q), [12])
+  q.close()
+})
+
+test('failed conversion stops playback without silently skipping or downloading again', async () => {
+  let calls = 0
+  const q = new SegmentQueue(index(1, 1), async () => { calls++; return new Uint8Array([1]) },
+    async () => { throw new Error('conversion') })
+  assert.equal(await q.read(new Uint8Array(1)), -1048576)
+  assert.match(q.error, /conversion failed/)
+  assert.equal(calls, 1)
+})
+
+test('independent muxer counters continue in sequence across converted segments', async () => {
+  const q = new SegmentQueue(index(1, 2), async () => {
+    const bytes = new Uint8Array(188 * 3)
+    bytes.set([71, 1, 1, 0x1f])
+    bytes.set([71, 1, 1, 0x2f], 188)
+    bytes.set([71, 1, 2, 0x10], 376)
+    return bytes
+  }, async data => data)
+  const first = await chunk(q, 564)
+  const next = await chunk(q, 564)
+  assert.deepEqual([first[3], first[191], first[379]], [0x1f, 0x2f, 0x10])
+  assert.deepEqual([next[3], next[191], next[379]], [0x10, 0x20, 0x11])
+  q.close()
+})

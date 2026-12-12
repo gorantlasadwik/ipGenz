@@ -4,6 +4,8 @@ import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
 import { AudioLines, Captions, Check, ChevronLeft, ChevronRight, CircleAlert, Expand, Maximize,
   Minimize, Monitor, PictureInPicture2, Pause, Play, Radio, RotateCw, Settings2, Square, Volume2, VolumeX, X } from 'lucide-react'
 import { useLive } from './useLive'
+import { activeCue, readCaptions, type Cue } from '@/lib/subtitleFile'
+import { ConvertedPlayer } from './ConvertedPlayer'
 import { isHls, nativeHls, preferNativeHls } from '@/lib/secureMedia'
 import type { TrackKind } from './decoder'
 import styles from './player.module.css'
@@ -27,8 +29,11 @@ function Playback(props: PlayerProps) {
     return { advanced, preferDevice }
   })
   const [device, setDevice] = useState(!capabilities.advanced || capabilities.preferDevice)
+  const [convert, setConvert] = useState(false)
+  if (convert) return <ConvertedPlayer {...props} onBack={() => setConvert(false)} />
   if (device) return <DevicePlayer {...props} onAdvanced={capabilities.advanced ? () => setDevice(false) : undefined} />
-  return <AdvancedPlayer {...props} onDevice={() => setDevice(true)} />
+  const canConvert = props.recording && !isHls(props.source) && !/\.mpd(?:[?#]|$)/i.test(props.source)
+  return <AdvancedPlayer {...props} onDevice={() => setDevice(true)} onConvert={canConvert ? () => setConvert(true) : undefined} />
 }
 
 // Native video keeps the system's inline, fullscreen, audio and caption controls.
@@ -79,14 +84,16 @@ function DevicePlayer({ source, channelName, onAdvanced }: PlayerProps & { onAdv
   )
 }
 
-function AdvancedPlayer({ source, channelName, recording = false, onDevice, file }: PlayerProps & { onDevice: () => void }) {
+function AdvancedPlayer({ source, channelName, recording = false, onDevice, onConvert, file }: PlayerProps & {
+  onDevice: () => void; onConvert?: () => void
+}) {
   const live = useLive(source, recording, file)
   function action() {
     if (status === 'stopped' || status === 'error') live.restart()
     else if (recording) void live.togglePause()
     else live.stop()
   }
-  const { media, status, host } = live
+  const { media, status, host, mediaTime } = live
   const root = useRef<HTMLDivElement>(null)
   const lastVolume = useRef(1)
   const closePreview = useRef<(() => void) | null>(null)
@@ -97,6 +104,42 @@ function AdvancedPlayer({ source, channelName, recording = false, onDevice, file
   const [ratio, setRatio] = useState<typeof ratios[number]>('Fit')
   const [pip, setPip] = useState(false)
   const [notice, setNotice] = useState('')
+  const captionFile = useRef<HTMLInputElement>(null)
+  const captionRequest = useRef<AbortController | null>(null)
+  const [cues, setCues] = useState<Cue[]>([])
+  const [delay, setDelay] = useState(0)
+  const [caption, setCaption] = useState('')
+
+  useEffect(() => () => captionRequest.current?.abort(), [])
+
+  useEffect(() => {
+    if (!cues.length || status !== 'live') return
+    const update = () => setCaption(activeCue(cues, mediaTime() - delay / 1000))
+    const timer = setInterval(update, 100)
+    return () => clearInterval(timer)
+  }, [cues, delay, status, mediaTime])
+
+  async function addCaptions(file: File) {
+    captionRequest.current?.abort()
+    const ctrl = new AbortController()
+    captionRequest.current = ctrl
+    setMenu(undefined)
+    setNotice('Reading subtitles…')
+    try {
+      const parsed = await readCaptions(file, ctrl.signal)
+      if (ctrl.signal.aborted) return
+      if (!parsed.length) throw new Error('empty')
+      if (media?.captions.tracks.length && media.captions.selected !== -1) await live.select('captions', -1)
+      if (ctrl.signal.aborted) return
+      setCues(parsed)
+      setDelay(0)
+      setCaption('')
+      setNotice('Subtitles loaded')
+    } catch (error) {
+      if (!ctrl.signal.aborted) setNotice(error instanceof Error && error.message === 'size'
+        ? 'Choose a subtitle file under 5 MB.' : 'Could not read this subtitle file.')
+    }
+  }
   const stopped = status === 'stopped' || status === 'error'
   const visible = controls || live.paused || !!menu || status !== 'live' || live.suspended
 
@@ -227,6 +270,13 @@ function AdvancedPlayer({ source, channelName, recording = false, onDevice, file
     <div ref={root} role="region" aria-label={channelName + (recording ? ' player' : ' live player')} tabIndex={0}
       className={styles.player} data-visible={visible} onPointerMove={wake} onFocus={wake} onKeyDown={keyDown}>
       <div ref={host} className={styles.surface} />
+      <input type="file" ref={captionFile} hidden accept=".srt,.vtt,.ass,.ssa,.sbv,.lrc,.dfxp,.xml,.ttml,.smi,.sami,.scc,.stl,.sub"
+        onChange={e => {
+          const file = e.target.files?.[0]
+          e.target.value = ''
+          if (file) void addCaptions(file)
+        }} />
+      {status === 'live' && !!cues.length && caption && <div className={styles.cue}><span>{caption}</span></div>}
       <div className={styles.touch} onDoubleClick={toggleFullscreen}
         onClick={() => { root.current?.focus(); setMenu(undefined); wake() }} />
 
@@ -235,6 +285,10 @@ function AdvancedPlayer({ source, channelName, recording = false, onDevice, file
           {stopped ? <>
             {status === 'error' && <><CircleAlert size={26} /><p>{live.message}</p></>}
             <button onClick={live.restart}><Play size={16} fill="currentColor" />{status === 'error' ? 'Try again' : recording ? 'Replay' : 'Play live'}</button>
+            {status === 'error' && onConvert && <button onClick={onConvert}>Convert clip on device</button>}
+            {status === 'error' && (live.orderedAudio || live.convertAudio) && <button onClick={live.switchAudioMode}>
+              {live.convertAudio ? 'Use original audio' : 'Convert audio to AAC'}
+            </button>}
             {status === 'error' && <button onClick={onDevice}>Try browser player</button>}
           </> : <><span className={styles.spinner} />
             {status === 'buffering' ? 'Buffering' : status === 'reconnecting' ? 'Reconnecting' : 'Tuning in'}</>}
@@ -265,9 +319,22 @@ function AdvancedPlayer({ source, channelName, recording = false, onDevice, file
                 <Icon />{titles[kind]}<span>{kind === 'frame' ? ratio : selected(kind)}</span>{!fixed && <ChevronRight />}
               </button>
             })}
+            <button onClick={() => captionFile.current?.click()}><Captions />{cues.length ? 'Replace subtitle file' : 'Open subtitle file'}</button>
+            {!!cues.length && <>
+              <div className={styles.timing}>
+                <button aria-label="Subtitles earlier" onClick={() => setDelay(d => d - 250)}>−</button>
+                <button onClick={() => setDelay(0)}>Delay {delay} ms</button>
+                <button aria-label="Subtitles later" onClick={() => setDelay(d => d + 250)}>+</button>
+              </div>
+              <button onClick={() => setCues([])}>Remove external subtitles</button>
+            </>}
             <button onClick={() => { setMenu(undefined); live.switchDecoder() }}>
               <Monitor />Video decoder<span>{live.usingSoftware ? 'Software' : 'Auto'}</span><ChevronRight />
             </button>
+            {live.orderedAudio && <button onClick={() => { setMenu(undefined); live.switchAudioMode() }}>
+              <AudioLines />{live.convertAudio ? 'Use original audio' : 'Convert audio to AAC'}
+            </button>}
+            {onConvert && <button onClick={onConvert}><RotateCw />Convert clip on device</button>}
             <button onClick={() => { setMenu(undefined); live.restart() }}><RotateCw />Reload stream</button>
             <footer>{[media.video, media.width && media.width + ' × ' + media.height, selected('audio')].filter(Boolean).join(' · ')}</footer>
           </>}
@@ -276,7 +343,11 @@ function AdvancedPlayer({ source, channelName, recording = false, onDevice, file
           {options && menu !== 'frame' && menu !== 'settings' &&
             [...(menu === 'captions' ? [{ id: -1, label: 'Off' }] : []), ...options.tracks].map(track =>
               <button key={track.id} disabled={live.switching} aria-pressed={options.selected === track.id}
-                onClick={() => { void live.select(menu, track.id); setMenu(undefined) }}>
+                onClick={() => {
+                  if (menu === 'captions') setCues([])
+                  void live.select(menu, track.id)
+                  setMenu(undefined)
+                }}>
                 {track.label}{options.selected === track.id && <Check />}
               </button>)}
         </div>

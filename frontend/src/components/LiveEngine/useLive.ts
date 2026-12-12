@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { prepareQueue, asInput } from './liveQueue'
+import { mediaConverter } from '@/lib/mediaConversion'
 import { createDecoder, getDecoder, readMedia, type Decoder, type MediaInfo, type TrackKind } from './decoder'
 
 type Status = 'loading' | 'live' | 'buffering' | 'reconnecting' | 'stopped' | 'error'
@@ -25,6 +26,14 @@ export function useLive(source: string, recording = false, file?: File) {
   const [running, setRunning] = useState(true)
   const [generation, setGeneration] = useState(0)
   const [software, setSoftware] = useState(false)
+  const [convertAudio, setConvertAudio] = useState(false)
+  const [orderedAudio, setOrderedAudio] = useState(false)
+
+  function switchAudioMode() {
+    delete preferred.current.audio
+    setConvertAudio(value => !value)
+    restart()
+  }
   const [usingSoftware, setUsingSoftware] = useState(false)
   const resumePosition = useRef(0)
 
@@ -84,11 +93,8 @@ export function useLive(source: string, recording = false, file?: File) {
         setStatus('error')
         return
       }
-      if (location.protocol === 'https:' && url.protocol === 'http:' && !['localhost', '127.0.0.1'].includes(url.hostname)) {
-        setMessage('This channel uses HTTP. Your browser requires an HTTPS stream on this page.')
-        setStatus('error')
-        return
-      }
+      // LocalMedia only passes an HTTP URL on the HTTPS site after an
+      // explicit request and a successful browser read of the media.
       const mount = document.createElement('div')
       mount.style.cssText = 'position:relative;width:100%;height:100%;overflow:hidden'
       root!.replaceChildren(mount)
@@ -96,6 +102,7 @@ export function useLive(source: string, recording = false, file?: File) {
       const abort = new AbortController()
       let ordered: Awaited<ReturnType<typeof prepareQueue>>
       queuedQuality.current = undefined
+      setOrderedAudio(false)
       let player: Decoder | undefined
       let observer: ResizeObserver | undefined
       let progress = Date.now()
@@ -127,7 +134,8 @@ export function useLive(source: string, recording = false, file?: File) {
           if (ready || ordered.queue.error) {
             canRetry = false
             message = ordered.queue.error || 'Playback was interrupted. Reconnect to join the live feed.'
-          } else useStandard = true
+          } else if (convertAudio) canRetry = false
+          else useStandard = true
         }
         release()
         setMedia(undefined)
@@ -177,6 +185,7 @@ export function useLive(source: string, recording = false, file?: File) {
               Number(counters.videoFrameDropCount) + ' dropped', Number(counters.videoDropPacketCount) + ' packets skipped',
               Number(counters.videoDecodeErrorPacketCount) + ' decode errors', Number(counters.videoStutter) + ' stutters',
               stalls + ' freezes', jumps + ' backwards jumps', forward + ' forward jumps', retries + ' retries',
+              ...(convertAudio ? ['AAC conversion'] : []),
               ...(ordered ? ['Ordered HLS', ordered.queue.stats(decoderSeconds || 0)] : []),
             ].join(' · '))
           }
@@ -201,8 +210,11 @@ export function useLive(source: string, recording = false, file?: File) {
         const format = url.searchParams.get('output')?.toLowerCase()
         const ext = format === 'm3u8' || format === 'hls' ? 'm3u8' : undefined
         if (!recording && !useStandard && Player.IOLoader?.CustomIOLoader && (ext || /\.m3u8$/i.test(url.pathname))) {
-          ordered = await prepareQueue(url.href, preferred.current.quality ?? 0, abort.signal).catch(() => undefined)
+          const converter = convertAudio ? mediaConverter(abort.signal) : undefined
+          ordered = await prepareQueue(url.href, preferred.current.quality ?? 0, abort.signal, converter?.run).catch(() => undefined)
           if (closed) return
+          if (convertAudio && !ordered) return fail('Audio conversion needs an unencrypted MPEG-TS HLS stream.', false)
+          setOrderedAudio(!!ordered)
           queuedQuality.current = ordered?.quality
         }
         const session = createDecoder(Player, mount, preferred.current, !!ordered, softwareVideo)
@@ -269,7 +281,7 @@ export function useLive(source: string, recording = false, file?: File) {
       clearTimeout(retry)
       release()
     }
-  }, [source, running, generation, recording, file, software])
+  }, [source, running, generation, recording, file, software, convertAudio])
 
   async function togglePause() {
     const player = active.current
@@ -363,5 +375,7 @@ export function useLive(source: string, recording = false, file?: File) {
     }
   }
 
-  return { stats, usingSoftware, switchDecoder, paused, togglePause, position, duration, seek, host, status, message, media, switching, select, volume, setVolume, suspended, enableAudio, restart, stop }
+  const mediaTime = useCallback(() => Number(active.current?.currentTime ?? 0) / 1000, [])
+
+  return { stats, mediaTime, orderedAudio, convertAudio, switchAudioMode, usingSoftware, switchDecoder, paused, togglePause, position, duration, seek, host, status, message, media, switching, select, volume, setVolume, suspended, enableAudio, restart, stop }
 }

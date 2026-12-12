@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import { strict as assert } from 'node:assert'
-import { findSecureMedia, httpsCandidates, isHls, nativeHls, preferNativeHls, publicPlaylist } from '../src/lib/secureMedia'
+import { directoryAlternatives, tryDirectHttp, findSecureMedia, httpsCandidates, isHls, nativeHls, preferNativeHls, publicPlaylist } from '../src/lib/secureMedia'
 
 const address = 'http://live.example.org:1935/news/main.m3u8'
 const secure = 'https://live.example.org/news/main.m3u8'
@@ -84,4 +84,34 @@ test('switching channels cancels pending probes and never advances to the next p
   ctrl.abort()
   assert.equal(await result, '')
   assert.deepEqual(calls, [secure])
+})
+
+test('direct HTTP is opt-in and succeeds only after a readable response from the browser', async t => {
+  const calls: string[] = []
+  t.mock.method(globalThis, 'fetch', async (url: string, options: RequestInit) => {
+    calls.push(url)
+    assert.equal(options.credentials, 'omit')
+    if (calls.length === 1) throw new TypeError('Mixed content')
+    return new Response('#EXTM3U\n#EXTINF:10,\n1.ts')
+  })
+  const signal = new AbortController().signal
+  assert.equal(await tryDirectHttp(address, signal), '')
+  assert.equal(await tryDirectHttp(address, signal), address)
+  assert.equal(await tryDirectHttp('http://localhost/test', signal), '')
+  assert.deepEqual(calls, [address, address])
+})
+
+test('public alternatives are exact channel and feed matches with no private or flagged targets', () => {
+  const entry = { channel: 'Example.tv', feed: 'HD', url: secure, labels: [] }
+  const other = 'https://other.example.org/tv.m3u8'
+  const entries = [entry, entry, { ...entry, url: other },
+    { ...entry, feed: 'SD', url: 'https://wrong.org/tv.m3u8' },
+    { ...entry, channel: 'Other', url: 'https://different.org/tv.m3u8' },
+    { ...entry, labels: ['Geo-blocked'], url: 'https://flagged.org/tv.m3u8' },
+    { ...entry, user_agent: 'special', url: 'https://headers.org/tv.m3u8' },
+    ...['https://127.0.0.1/test.m3u8', 'https://u:p@example.org/stream.m3u8', address,
+      'https://printer.local/stream.m3u8'].map(url => ({ ...entry, url }))]
+  assert.deepEqual(directoryAlternatives(entries, 'iptv-org:Example.tv@HD', []), [secure, other])
+  assert.deepEqual(directoryAlternatives(entries, 'iptv-org:Example.tv@HD', [secure]), [other])
+  assert.deepEqual(directoryAlternatives(entries, 'Example.tv@HD', []), [])
 })

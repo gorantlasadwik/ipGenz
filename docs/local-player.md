@@ -10,9 +10,23 @@ Live HLS uses the native browser player on compatible WebKit devices. The advanc
 
 The HTTPS site checks for HTTPS on the same media host before playback. For unsigned public IPTV-org HLS entries it also checks the standard TLS port. For a private source it keeps the original path, query and custom port. The probe omits cookies and rejects redirects. Some HTTPS providers allow native video but block JavaScript requests, so compatible devices also try the video element.
 
-An HTTPS page cannot fetch arbitrary HTTP-only media. If a public IPTV-org channel has no usable HTTPS version, use **Download M3U for VLC** to open it outside the site. This option is limited to public links without query parameters or fragments. Private sources need a working HTTPS endpoint or a different source for extension-free browser playback.
+When that fails for an IPTV-org entry, the browser checks the [public stream directory](https://github.com/iptv-org/api#streams) for HTTPS alternatives with identical channel and feed IDs. It matches locally and omits flagged sources and entries requiring custom headers. It checks one alternative and lets you choose other matches. The directory does not receive your selected URL or provider credentials.
 
-## Optional desktop HTTP extension
+**Try direct HTTP here** checks whether the browser permits the original HTTP request. An HTTPS website cannot override [mixed-content restrictions](https://developer.mozilla.org/en-US/docs/Web/Security/Defenses/Mixed_content) or [CORS](https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/CORS). On public directory feeds without query parameters or fragments, **Open HTTP in new tab** lets the browser handle the URL independently. It can play, upgrade, block, or download the media. A new tab cannot use the ipGenz decoder. No media relay runs on Render or Vercel.
+
+## Client-side conversion
+
+The browser loads [FFmpeg WebAssembly](https://ffmpegwasm.netlify.app/docs/overview/) only on request. This adds a roughly 32 MB uncompressed core. Closing the player stops the worker. No chosen file or stream address is sent to a conversion service.
+
+- **Convert audio to AAC** reopens eligible live MPEG-TS HLS at the live position. Each complete segment is converted in a worker. Video is copied and each audio track becomes stereo AAC. The queue delivers converted segments in sequence and carries transport continuity counters across segments. It stops on conversion failure. Use **Use original audio** to return to direct decoding. The extra work can increase startup time or cause stalls on slower processors.
+- **Convert clip on device** prepares a complete MP4 for short recordings. It outputs H.264 up to 720p and stereo AAC. Local file reads use slices. A remote recording needs a readable direct response with a known size up to 96 MiB. Output is limited to approximately 128 MiB to bound memory. The original file is untouched. Streaming playback and original quality remain available through the original decoder.
+- **Open subtitle file** reads a local file up to 5 MiB. It displays plain text over the advanced player. Adjust timing in 250 ms steps. External subtitles and embedded captions are separate selections.
+
+See [playback coverage](playback-coverage.md) for specific formats and limitations.
+
+## Legacy desktop HTTP extension
+
+The normal player never loads the legacy extension. Users of the older installed bridge can still explicitly opt in with the page query parameter legacyExtension=1.
 
 1. Download [the extension ZIP](https://ip-genz.vercel.app/ipgenz-local-player.zip) and extract it to a permanent folder. From a source checkout you can use the `extension` directory directly.
 2. Open `chrome://extensions` or `edge://extensions`, enable Developer mode, click **Load unpacked**, and select the folder containing `manifest.json`.

@@ -1,5 +1,5 @@
-// Every probe stays on the provider's hostname. Never send a stream URL to
-// an upgrade service, and never follow a redirect during capability checks.
+// A provider upgrade stays on the same hostname. Public directory
+// alternatives are selected separately by exact channel and feed ID.
 export function isHls(source: string) {
   try {
     const u = new URL(source)
@@ -69,15 +69,25 @@ async function probe(candidate: string, signal: AbortSignal) {
   }
 }
 
-export async function findSecureMedia(source: string, directory: boolean, stop: AbortSignal) {
-  for (const candidate of httpsCandidates(source, directory)) {
+export function findSecureMedia(source: string, directory: boolean, stop: AbortSignal) {
+  return firstReadable(httpsCandidates(source, directory), stop)
+}
+
+// Only called after the viewer requests an unencrypted connection. The
+// browser still enforces its own mixed-content, CORS and network policies.
+export function tryDirectHttp(source: string, stop: AbortSignal) {
+  return firstReadable(httpsCandidates(source, false).length ? [source] : [], stop)
+}
+
+async function firstReadable(candidates: string[], stop: AbortSignal) {
+  for (const candidate of candidates) {
     if (stop.aborted) break
     const ctrl = new AbortController()
     const abort = () => ctrl.abort()
     stop.addEventListener('abort', abort, { once: true })
     const timer = setTimeout(abort, 4500)
     try {
-      if (await probe(candidate, ctrl.signal) && !stop.aborted) return candidate
+      if (await probe(candidate, ctrl.signal) && !ctrl.signal.aborted) return candidate
     } catch {
       // TLS and CORS vary per host. Never log a signed stream address.
     } finally {
@@ -86,4 +96,55 @@ export async function findSecureMedia(source: string, directory: boolean, stop: 
     }
   }
   return ''
+}
+
+// Download the public directory without sending the chosen channel, provider
+// URL or user identifiers. Only the public feed identifier is matched locally.
+export function directoryAlternatives(entries: unknown, feed: string, skip: string[]) {
+  if (!Array.isArray(entries) || !feed.startsWith('iptv-org:')) return []
+  const key = feed.slice('iptv-org:'.length)
+  const choices = new Set<string>()
+  for (const item of entries) {
+    if (!item?.channel || !item.feed || item.channel + '@' + item.feed !== key ||
+      item.labels?.length || item.referrer || item.user_agent || typeof item.url !== 'string') continue
+    try {
+      const url = new URL(item.url)
+      if (url.protocol !== 'https:' || url.username || url.password || url.port ||
+          !isHls(url.href) || !url.hostname.includes('.') || !/[a-z]$/i.test(url.hostname) ||
+          /\.(?:localhost|local|internal|lan|home)$/i.test(url.hostname) || skip.includes(url.href)) continue
+      choices.add(url.href)
+      if (choices.size === 4) break
+    } catch { /* Ignore malformed directory items. */ }
+  }
+  return [...choices]
+}
+
+let directoryCache: { entries: unknown; until: number } | undefined
+
+export async function findDirectoryAlternatives(feed: string, skip: string[], stop: AbortSignal) {
+  if (stop.aborted || !feed.startsWith('iptv-org:')) return []
+  if (directoryCache && directoryCache.until > Date.now()) {
+    return directoryAlternatives(directoryCache.entries, feed, skip)
+  }
+  const ctrl = new AbortController()
+  const abort = () => ctrl.abort()
+  const timer = setTimeout(abort, 6500)
+  stop.addEventListener('abort', abort, { once: true })
+  try {
+    const res = await fetch('https://iptv-org.github.io/api/streams.json', {
+      signal: ctrl.signal, credentials: 'omit', referrerPolicy: 'no-referrer', redirect: 'error',
+    })
+    if (!res.ok) return []
+    const entries: unknown = await res.json()
+    if (!Array.isArray(entries) || ctrl.signal.aborted) return []
+    directoryCache = { entries, until: Date.now() + 15 * 60 * 1000 }
+    return directoryAlternatives(entries, feed, skip)
+  } catch { return [] } finally {
+    clearTimeout(timer)
+    stop.removeEventListener('abort', abort)
+  }
+}
+
+export function checkDirectoryStream(candidate: string, stop: AbortSignal) {
+  return firstReadable([candidate], stop)
 }

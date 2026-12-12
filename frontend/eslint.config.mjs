@@ -11,6 +11,7 @@ const eslintConfig = defineConfig([
     ".next/**",
     "out/**",
     "public/libmedia/**",
+    "public/ffmpeg/ffmpeg-core.js",
     "build/**",
     "next-env.d.ts",
   ]),

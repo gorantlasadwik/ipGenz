@@ -74,7 +74,8 @@ export default function PlayerPage() {
         </div>
         <p className="mt-4 text-sm leading-6 text-zinc-400">
           {input.sample ? 'This 36-second HEVC test has two audio tracks. Switch from Dolby Digital Plus (440 Hz) to Dolby Digital (330 Hz) in Audio. ' : ''}
-          For video decoding issues, open Playback settings and switch Video decoder to Software.
+          {input.recording ? 'In Playback settings, try Software decoding or Convert clip on device for short files. Conversion uses extra memory and outputs up to 720p with stereo audio.' :
+            'For compatible MPEG-TS HLS streams, open Playback settings and choose Convert audio to AAC if the original sound fails.'}
         </p>
       </> : <div className="grid items-start gap-5 md:grid-cols-2">
         <div className="rounded-2xl border border-white/10 bg-zinc-950 p-6">
@@ -93,7 +94,7 @@ export default function PlayerPage() {
         <form onSubmit={openUrl} className="rounded-2xl border border-white/10 bg-zinc-950 p-6">
           <Link2 className="mb-4 text-red-500" size={30} />
           <h2 className="text-xl font-semibold">Open a stream</h2>
-          <p className="mb-5 mt-2 text-sm leading-6 text-zinc-400">Use a direct media link. HTTP links need a working HTTPS version for browser playback.</p>
+          <p className="mb-5 mt-2 text-sm leading-6 text-zinc-400">Paste a direct link. For HTTP sources, the player checks for HTTPS first. Your browser may block HTTP playback.</p>
           <input name="address" type="url" required aria-label="Stream address" autoComplete="off" spellCheck={false}
             placeholder="https://…" className="w-full rounded-xl border border-white/15 bg-black p-3 text-sm" />
           <select name="mode" aria-label="Playback mode" className="mt-3 w-full rounded-xl border border-white/15 bg-black p-3 text-sm">

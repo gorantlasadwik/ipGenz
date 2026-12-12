@@ -55,6 +55,22 @@
   animation: spin .9s linear infinite;
 }
 @keyframes spin { to { transform: rotate(360deg); } }
+.cue {
+  position: absolute;
+  bottom: 12%;
+  left: 5%;
+  width: 90%;
+  text-align: center;
+  font-size: clamp(14px, 3cqw, 35px);
+  line-height: 1.45;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+  pointer-events: none;
+}
+.cue span { background: #000c; padding: 2px 5px; }
+.player[data-visible=true] .cue { bottom: max(14%, 52px); }
+.timing { display: flex; align-items: center; justify-content: space-between; }
+.timing button { padding: 10px 14px; background: #ffffff0e; }
 .stats {
   position: absolute;
   left: 3%;
@@ -140,7 +156,8 @@
   .bar .live { margin: 0; padding: 0 3px; gap: 4px; }
   .menu { right: 6px; bottom: 46px; max-height: calc(100% - 52px); width: min(290px, calc(100% - 12px)); }
   .menu header,.menu > button { min-height: 36px; }
-  .state { font-size: 12px; gap: 6px; }
+  .state { font-size: 12px; gap: 6px; overflow-y: auto; justify-content: safe center; }
+  .state button { padding: 6px 12px; }
   .state > svg { display: none; }
   .sound,.notice { bottom: 46px; left: 12px; font-size: 12px; }
 }

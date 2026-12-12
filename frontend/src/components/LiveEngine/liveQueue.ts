@@ -3,7 +3,8 @@
 export type Part = { seq: number; url: string; duration: number }
 type Variant = { url: string; label: string }
 type Index = { parts: Part[]; target: number }
-type Job = { part: Part; result?: Uint8Array; failed?: boolean; loading?: boolean }
+type Job = { part: Part; result?: Uint8Array; failed?: boolean; conversionFailed?: boolean; loading?: boolean }
+type Convert = (bytes: Uint8Array) => Promise<Uint8Array>
 
 const maxBytes = 24 * 1024 * 1024
 const requestOptions = { cache: 'no-store', credentials: 'omit', referrerPolicy: 'no-referrer' } as const
@@ -12,11 +13,14 @@ function mediaUrl(path: string, base: string) {
   const url = new URL(path, base)
   // Some upgraded manifests still use absolute HTTP segment addresses.
   // Upgrade only when they resolve to the same verified HTTPS origin.
+  if (url.username || url.password) throw new Error('Unsupported media URL')
   if (url.protocol === 'http:') {
-    url.protocol = 'https:'
-    if (url.origin !== new URL(base).origin) throw new Error('Insecure media URL')
-  }
-  if (url.protocol !== 'https:' || url.username || url.password) throw new Error('Unsupported media URL')
+    const origin = new URL(base)
+    // Keep HTTP only within the original HTTP provider. Never downgrade
+    // from HTTPS or follow a playlist onto another plaintext host.
+    if (origin.protocol === 'https:') url.protocol = 'https:'
+    if (url.origin !== origin.origin) throw new Error('Insecure media URL')
+  } else if (url.protocol !== 'https:') throw new Error('Unsupported media URL')
   return url.href
 }
 
@@ -128,9 +132,24 @@ export class SegmentQueue {
   private delivered = 0
   private firstRead = true
   private problem = ''
+  private counters = new Map<number, number>()
+
+  // A new MPEG-TS muxer starts at zero for each converted segment.
+  // Renumber in delivery order so the demuxer sees one continuous stream.
+  private continuePackets(bytes: Uint8Array) {
+    for (let at = 0; at + 188 <= bytes.length; at += 188) {
+      const pid = ((bytes[at + 1] & 31) << 8) | bytes[at + 2]
+      if (pid === 0x1fff) continue
+      const flags = bytes[at + 3]
+      const last = this.counters.get(pid)
+      const count = last === undefined ? flags & 15 : (last + ((flags & 16) ? 1 : 0)) & 15
+      bytes[at + 3] = (flags & 240) | count
+      this.counters.set(pid, count)
+    }
+  }
   private target: number
 
-  constructor(index: Index, private fetchPart = download) {
+  constructor(index: Index, private fetchPart = download, private convert?: Convert) {
     const parts = index.parts
     this.target = index.target
     // Keep enough lead for one slow transfer, even with short segments.
@@ -195,7 +214,7 @@ export class SegmentQueue {
       if (!job || (seq >= this.next + 2 && (lead >= 24 || bytes >= maxBytes))) break
       lead += job.part.duration
       bytes += job.result?.length || 0
-      if (job.loading || job.result || job.failed) continue
+      if (job.loading || job.result || job.failed || job.conversionFailed) continue
       job.loading = true
       this.active++
       void this.fill(job)
@@ -208,7 +227,15 @@ export class SegmentQueue {
         try {
           const bytes = await this.fetchPart(job.part.url, this.controller.signal)
           if (!bytes.length) throw new Error('Empty segment')
-          if (!this.closed) job.result = bytes
+          if (this.closed) return
+          // A conversion failure is not a network failure. Do not request
+          // the same segment three times or feed unconverted bytes midstream.
+          try {
+            const result = this.convert ? await this.convert(bytes) : bytes
+            if (!this.closed) job.result = result
+          } catch {
+            job.conversionFailed = true
+          }
           return
         } catch {
           if (this.closed) return
@@ -228,14 +255,16 @@ export class SegmentQueue {
   async read(buffer: Uint8Array) {
     while (!this.closed) {
       const job = this.jobs.get(this.next)
+      if (job?.conversionFailed) return this.fail('Audio conversion failed. Switch back to original audio.')
       if (job?.failed) return this.fail('A video segment could not be loaded. Playback stopped before skipping ahead.')
       if (job?.result) {
         // Start with two complete segments when available. Do not wait for
         // the provider to publish another if it offers only one.
         const next = this.jobs.get(this.next + 1)
-        if (!this.firstRead || !next || next.result || next.failed) {
+        if (!this.firstRead || !next || next.result || next.failed || next.conversionFailed) {
           this.firstRead = false
           this.gapSince = 0
+          if (this.convert && this.offset === 0) this.continuePackets(job.result)
           const n = Math.min(buffer.length, job.result.length - this.offset)
           buffer.set(job.result.subarray(this.offset, this.offset + n))
           this.offset += n
@@ -285,7 +314,7 @@ export interface LiveInput {
   stop(): Promise<void>
 }
 
-export async function prepareQueue(url: string, selected: number, signal: AbortSignal) {
+export async function prepareQueue(url: string, selected: number, signal: AbortSignal, convert?: Convert) {
   const master = await manifest(url, signal)
   if (/^#EXT-X-(?:MEDIA:|SESSION-KEY:|CONTENT-STEERING:)/m.test(master.text)) return
   const list = variants(master.text, master.base)
@@ -294,7 +323,7 @@ export async function prepareQueue(url: string, selected: number, signal: AbortS
   const media = list.length ? await manifest(address, signal) : master
   const initial = parseIndex(media.text, media.base)
   if (!initial || signal.aborted) return
-  const queue = new SegmentQueue(initial)
+  const queue = new SegmentQueue(initial, download, convert)
   signal.addEventListener('abort', () => queue.close(), { once: true })
   queue.follow(address)
   return {

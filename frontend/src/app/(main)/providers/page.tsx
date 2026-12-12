@@ -250,7 +250,7 @@ export default function ProvidersPage() {
 
               {usesHttp ? (
                 <div className="space-y-3 rounded-xl border border-amber-400/25 bg-amber-400/5 p-4 text-sm text-amber-100">
-                  <p id="http-notice">HTTP sends your login or playlist link to the provider without encryption. ipGenz tries HTTPS playback first. HTTP-only feeds may require the optional desktop extension.</p>
+                  <p id="http-notice">HTTP sends your login or playlist link to the provider without encryption. ipGenz tries HTTPS playback first. Some browsers cannot open HTTP-only feeds.</p>
                   <label className="flex cursor-pointer items-center gap-3 font-semibold">
                     <input type="checkbox" className="size-4 shrink-0" checked={allowHttp} aria-describedby="http-notice"
                       onChange={e => setAllowHttp(e.target.checked)} />
