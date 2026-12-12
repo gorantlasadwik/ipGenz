@@ -1,7 +1,8 @@
 'use client'
 
+import { PictureTools } from './PictureTools'
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from 'react'
-import { AudioLines, Captions, Check, ChevronLeft, ChevronRight, CircleAlert, Expand, Maximize,
+import { AudioLines, Captions, Check, ChevronLeft, ChevronRight, CircleAlert, Maximize,
   Minimize, Monitor, PictureInPicture2, Pause, Play, Radio, RotateCw, Settings2, Square, Volume2, VolumeX, X } from 'lucide-react'
 import { useLive } from './useLive'
 import { bufferedLiveConfig, bufferedPlayback } from './browserLive'
@@ -12,8 +13,7 @@ import { isHls, nativeHls, preferNativeHls } from '@/lib/secureMedia'
 import type { TrackKind } from './decoder'
 import styles from './player.module.css'
 
-const ratios = ['Fit', 'Zoom', 'Stretch', '16:9', '4:3'] as const
-const titles = { settings: 'Playback', audio: 'Audio', quality: 'Quality', captions: 'Captions', frame: 'Picture size' }
+const titles = { settings: 'Playback', audio: 'Audio', quality: 'Quality', captions: 'Captions' }
 type Menu = keyof typeof titles
 
 type PlayerProps = { source: string; channelName: string; recording?: boolean; file?: File; preferBrowserHls?: boolean; bufferedHttp?: boolean }
@@ -96,6 +96,7 @@ function DevicePlayer({ source, channelName, bufferedHttp, onAdvanced, onLive }:
 
   return (
     <div className={styles.player}>
+      <PictureTools />
       <video ref={ref} controls autoPlay={!bufferedHttp} playsInline aria-label={channelName} className="h-full w-full object-contain" />
       {!failed && status && <div className={styles.state} style={{ pointerEvents: 'none' }} role="status">
         {status.startsWith('Buffering') && <div className={styles.spinner} />}{status}
@@ -129,7 +130,6 @@ function AdvancedPlayer({ source, channelName, recording = false, onDevice, onCo
   const [controls, setControls] = useState(true)
   const [fullscreen, setFullscreen] = useState(false)
   const [menu, setMenu] = useState<Menu>()
-  const [ratio, setRatio] = useState<typeof ratios[number]>('Fit')
   const [pip, setPip] = useState(false)
   const [notice, setNotice] = useState('')
   const captionFile = useRef<HTMLInputElement>(null)
@@ -187,27 +187,6 @@ function AdvancedPlayer({ source, channelName, recording = false, onDevice, onCo
     }
   }, [])
 
-  useEffect(() => {
-    const surface = host.current
-    if (!surface || !media) return
-    const resize = () => {
-      const width = surface.clientWidth
-      const height = surface.clientHeight
-      if (!width || !height || !media.width || !media.height) return
-      const sourceAspect = media.width / media.height
-      const screen = width / height
-      const target = ratio === '16:9' ? 16 / 9 : ratio === '4:3' ? 4 / 3 : ratio === 'Stretch' ? screen : sourceAspect
-      const fit = Math.min(width / sourceAspect, height)
-      const scaled = ratio === 'Zoom' ? Math.max(width / target, height) : Math.min(width / target, height)
-      surface.style.transform = 'scale(' + (scaled * target / (fit * sourceAspect)) + ',' + (scaled / fit) + ')'
-    }
-    const observer = new ResizeObserver(resize)
-    observer.observe(surface)
-    return () => {
-      observer.disconnect()
-      surface.style.transform = ''
-    }
-  }, [host, media, ratio])
 
   useEffect(() => {
     const surface = host.current
@@ -292,12 +271,13 @@ function AdvancedPlayer({ source, channelName, recording = false, onDevice, onCo
 
   const muted = live.volume === 0 || live.suspended
   const audioLabel = live.suspended ? 'Enable sound' : muted ? 'Unmute' : 'Mute'
-  const options = menu && menu !== 'frame' && menu !== 'settings' && media ? media[menu] : undefined
+  const options = menu && menu !== 'settings' && media ? media[menu] : undefined
 
   return (
     <div ref={root} role="region" aria-label={channelName + (recording ? ' player' : ' live player')} tabIndex={0}
       className={styles.player} data-visible={visible} onPointerMove={wake} onFocus={wake} onKeyDown={keyDown}>
-      <div ref={host} className={styles.surface} />
+      <PictureTools advanced />
+      <div data-picture-surface ref={host} className={styles.surface} />
       <input type="file" ref={captionFile} hidden accept=".srt,.vtt,.ass,.ssa,.sbv,.lrc,.dfxp,.xml,.ttml,.smi,.sami,.scc,.stl,.sub"
         onChange={e => {
           const file = e.target.files?.[0]
@@ -341,12 +321,12 @@ function AdvancedPlayer({ source, channelName, recording = false, onDevice, onCo
             <button aria-label="Close settings" onClick={() => setMenu(undefined)}><X /></button>
           </header>
           {menu === 'settings' && <>
-            {(['audio', 'captions', 'quality', 'frame'] as const).map(kind => {
-              if (kind !== 'frame' && !media[kind].tracks.length) return null
-              const Icon = { audio: AudioLines, captions: Captions, quality: Monitor, frame: Expand }[kind]
+            {(['audio', 'captions', 'quality'] as const).map(kind => {
+              if (!media[kind].tracks.length) return null
+              const Icon = { audio: AudioLines, captions: Captions, quality: Monitor }[kind]
               const fixed = kind === 'quality' && media.quality.tracks.length === 1
               return <button key={kind} disabled={fixed} onClick={() => setMenu(kind)}>
-                <Icon />{titles[kind]}<span>{kind === 'frame' ? ratio : selected(kind)}</span>{!fixed && <ChevronRight />}
+                <Icon />{titles[kind]}<span>{selected(kind)}</span>{!fixed && <ChevronRight />}
               </button>
             })}
             <button onClick={() => captionFile.current?.click()}><Captions />{cues.length ? 'Replace subtitle file' : 'Open subtitle file'}</button>
@@ -369,9 +349,7 @@ function AdvancedPlayer({ source, channelName, recording = false, onDevice, onCo
             <button onClick={() => { setMenu(undefined); live.restart() }}><RotateCw />Reload stream</button>
             <footer>{[media.video, media.width && media.width + ' × ' + media.height, selected('audio')].filter(Boolean).join(' · ')}</footer>
           </>}
-          {menu === 'frame' && ratios.map(r => <button key={r} aria-pressed={r === ratio}
-            onClick={() => { setRatio(r); setMenu(undefined) }}>{r}{ratio === r && <Check />}</button>)}
-          {options && menu !== 'frame' && menu !== 'settings' &&
+          {options && menu !== 'settings' &&
             [...(menu === 'captions' ? [{ id: -1, label: 'Off' }] : []), ...options.tracks].map(track =>
               <button key={track.id} disabled={live.switching} aria-pressed={options.selected === track.id}
                 onClick={() => {

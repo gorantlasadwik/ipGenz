@@ -18,7 +18,7 @@ const fetch = async (input: RequestInfo | URL, init?: RequestInit): Promise<Resp
   const isAuthRoute = urlString.includes('/auth/login') || urlString.includes('/auth/register') || urlString.includes('/auth/request-trial');
   
   if (res.status === 401 && !isAuthRoute) {
-    if (typeof window !== 'undefined' && localStorage.getItem('token')) {
+    if (typeof window !== 'undefined' && localStorage.getItem('token') && headers.get('Authorization') === 'Bearer ' + localStorage.getItem('token')) {
       const isSubscriptionPage = window.location.pathname === '/subscription';
       if (!isSubscriptionPage) {
         localStorage.removeItem('token');
@@ -53,7 +53,19 @@ export function isDemoUser() {
   return localStorage.getItem('isDemo') === 'true';
 }
 
+export type Room = { room: string; count: number; reactions: ('heart' | 'clap' | 'wow')[] }
+
 export const api = {
+  async rooms(id?: string, event: { reaction?: string; leave?: boolean } = {}): Promise<Room[]> {
+    if (!getToken()) throw new Error('Sign in to see attendance')
+    const response = await fetch(API_BASE + '/rooms' + (id ? '/' + encodeURIComponent(id) : ''), {
+      method: id ? 'POST' : 'GET', headers: authHeaders(), cache: 'no-store',
+      body: id ? JSON.stringify(event) : undefined,
+    })
+    if (!response.ok) throw new Error('Could not refresh watch parties')
+    return response.json()
+  },
+
   async adminAccess(key: string) {
     const res = await fetch(API_BASE + '/sadwik/access', {
       headers: { 'X-Admin-Key': key }, cache: 'no-store',
@@ -68,7 +80,10 @@ export const api = {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ email, password }),
     });
-    if (!res.ok) throw new Error(await res.text());
+    if (!res.ok) {
+      const error = await res.json().catch(() => ({}))
+      throw new Error(error.message || 'Could not register. Please try again.')
+    }
     return res.json();
   },
 

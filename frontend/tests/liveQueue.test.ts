@@ -305,3 +305,22 @@ test('inline transport stats count final validated segment responses without exp
     assert.doesNotMatch(stream!.queue.stats(), /example\.org/)
   } finally { ctrl.abort() }
 })
+
+
+import { frameBounds, frameScale } from '../src/lib/frameBounds'
+
+test('automatic cropping ignores fades and one-sided shadows', () => {
+  const data = new Uint8ClampedArray(100 * 60 * 4)
+  assert.equal(frameBounds(data, 100, 60), undefined)
+  for (let y = 6; y < 54; y++) data.fill(200, (100*y+10)*4, (100*y+90)*4)
+  assert.deepEqual(frameBounds(data, 100, 60), { x: .1, y: .1 })
+  for (let y = 6; y < 54; y++) data.fill(200, (100*y+90)*4, (100*y+100)*4)
+  assert.deepEqual(frameBounds(data, 100, 60), { x: 0, y: .1 })
+})
+
+test('fill preserves proportions while stretch can change just one axis', () => {
+  assert.deepEqual(frameScale('Fill', 1, 2, 0, 0), [2, 2])
+  assert.deepEqual(frameScale('Stretch', 1, 2, 0, 0), [2, 1])
+  assert.deepEqual(frameScale('Auto crop', 1, 1, .1, 0), [1.25,1.25])
+  assert.deepEqual(frameScale('4:3', 1, 2, 0, 0), [4/3, 1])
+})

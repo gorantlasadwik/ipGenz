@@ -2,6 +2,7 @@
 
 import { useEffect, useState, useRef } from "react"
 import { Play, Search, Star, Film, ChevronDown, SlidersHorizontal, Plus, X } from "lucide-react"
+import { readView, saveView } from "@/lib/browseState"
 import Link from "next/link"
 import { catalog, matches, type Title } from "@/lib/catalog"
 
@@ -27,78 +28,54 @@ export default function MoviesPage() {
 
   const [showCategories, setShowCategories] = useState(false)
   const gridContainerRef = useRef<HTMLDivElement>(null)
-  const isFirstLoadRef = useRef(true)
-
-
+  const restore = useRef(0)
   useEffect(() => {
     let current = true
+    const saved = readView("movies")
     catalog("movies").then(result => {
       if (!current) return
       setIndex(result)
-      const cats = result.categoryList
-      setCategories(cats)
-      // Restore selected category on mount
-      if (typeof window !== 'undefined') {
-        const savedCatId = sessionStorage.getItem('lastActiveMovieCategoryId')
-        if (savedCatId && savedCatId !== 'all') {
-          const found = cats.find(c => c.id === savedCatId)
-          if (found) {
-            setActiveCategory(found)
-          }
-        }
-        const savedQuery = sessionStorage.getItem('moviesSearchQuery')
-        if (savedQuery) {
-          setMoviesQuery(savedQuery)
-        }
-      }
+      setCategories(result.categoryList)
+      setActiveCategory(result.categoryList.find(c => c.id === saved.category) || null)
+      setCategoryQuery(saved.categoryQuery)
+      setMoviesQuery(saved.query)
+      setDebouncedMoviesQuery(saved.query)
+      setSortBy(saved.sort)
+      setPageSize(saved.limit)
+      restore.current = saved.top
       setCategoriesLoaded(true)
+      setLoading(false)
     }).catch(() => {
-      if (current) {
-        setLoadError(true)
-        setLoading(false)
-      }
+      if (current) { setLoadError(true); setLoading(false) }
     })
     return () => { current = false }
   }, [])
 
-  // Debounce the search query
   useEffect(() => {
-    if (typeof window !== 'undefined') {
-      sessionStorage.setItem('moviesSearchQuery', moviesQuery)
-    }
-    const timer = setTimeout(() => setDebouncedMoviesQuery(moviesQuery), 500)
-    return () => clearTimeout(timer)
-  }, [moviesQuery])
+    if (!categoriesLoaded) return
+    const frame = requestAnimationFrame(() => {
+      if (gridContainerRef.current) gridContainerRef.current.scrollTop = restore.current
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [categoriesLoaded])
 
   useEffect(() => {
     if (!categoriesLoaded) return
-    setLoading(false)
-    if (isFirstLoadRef.current) {
-      isFirstLoadRef.current = false
-      const saved = Number(sessionStorage.getItem("moviesScrollTop"))
-      if (saved > 0) {
-        setPageSize(Math.max(100, Number(sessionStorage.getItem("moviesScrollTopLimit")) || 100))
-        const task = setTimeout(() => { if (gridContainerRef.current) gridContainerRef.current.scrollTop = saved }, 100)
-        return () => clearTimeout(task)
-      }
-    }
-  }, [categoriesLoaded])
+    saveView("movies", { query: moviesQuery, categoryQuery, category: activeCategory?.id || "", sort: sortBy, limit: pageSize })
+    const timer = setTimeout(() => setDebouncedMoviesQuery(moviesQuery), 180)
+    return () => clearTimeout(timer)
+  }, [categoriesLoaded, moviesQuery, categoryQuery, activeCategory, sortBy, pageSize])
 
-  const handleSelectCategory = (cat: Category | null) => {
+  const resetPosition = () => {
     setPageSize(100)
+    saveView("movies", { top: 0 })
+    if (gridContainerRef.current) gridContainerRef.current.scrollTop = 0
+  }
+  const handleSelectCategory = (cat: Category | null) => {
+    resetPosition()
     setActiveCategory(cat)
-    setMoviesQuery("") // Reset query on category change
-    if (typeof window !== 'undefined') {
-      if (cat) {
-        sessionStorage.setItem('lastActiveMovieCategoryId', cat.id)
-      } else {
-        sessionStorage.setItem('lastActiveMovieCategoryId', 'all')
-      }
-      sessionStorage.setItem('moviesScrollTop', '0')
-    }
-    if (gridContainerRef.current) {
-      gridContainerRef.current.scrollTop = 0
-    }
+    setMoviesQuery("")
+    setDebouncedMoviesQuery("")
   }
 
   const totalMoviesCount = index?.all.length ?? 0
@@ -284,7 +261,7 @@ export default function MoviesPage() {
               <input
                 type="text"
                 value={moviesQuery}
-                onChange={(e) => setMoviesQuery(e.target.value)}
+                onChange={(e) => { resetPosition(); setMoviesQuery(e.target.value) }}
                 placeholder="Search in this section..."
                 className="w-full bg-zinc-900/90 border border-white/10 rounded-xl py-2 pl-32 pr-4 text-xs text-white placeholder-zinc-500 focus:outline-none focus:border-primary/80 focus:ring-1 focus:ring-primary/80 transition-all font-medium"
               />
@@ -361,22 +338,19 @@ export default function MoviesPage() {
             </p>
           </div>
         ) : (
-          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-6">
+          <div className="title-grid grid grid-cols-2 sm:grid-cols-3 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-6">
             {processedMovies.slice(0, pageSize).map(movie => (
               <Link 
                 href={`/movies/${movie.id}`} 
                 key={movie.id} 
-                className="group block"
+                className="group block title-tile"
                 onClick={() => {
-                  if (typeof window !== 'undefined' && gridContainerRef.current) {
-                    sessionStorage.setItem('moviesScrollTopLimit', String(pageSize))
-                    sessionStorage.setItem('moviesScrollTop', gridContainerRef.current.scrollTop.toString())
-                  }
+                  saveView("movies", { top: gridContainerRef.current?.scrollTop || 0, limit: pageSize })
                 }}
               >
                 <div className="aspect-[2/3] w-full bg-white/5 relative flex items-center justify-center rounded-xl overflow-hidden border border-white/10 hover:border-white/30 transition-all hover:scale-[1.02] shadow-lg mb-3">
                   {movie.poster ? (
-                    <img src={movie.poster} alt={movie.name} className="w-full h-full object-cover" />
+                    <img loading="lazy" decoding="async" src={movie.poster} alt={movie.name} className="w-full h-full object-cover" />
                   ) : (
                     <div className="flex flex-col items-center justify-center p-4">
                       <Film className="w-12 h-12 text-white/20" />

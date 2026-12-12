@@ -91,3 +91,64 @@ test('series sources keep their own ordered episode lists and repeated copies co
   assert.deepEqual(sources[0].seasons?.[0].episodes.map(ep => ep.title), ['Start', 'Two'])
   assert.equal(sources[1].seasons?.[0].episodes[0].title, 'First')
 })
+
+
+import { broadcasts, discover, progress } from '../src/lib/discovery'
+import { returnTo, saveView, readView } from '../src/lib/browseState'
+
+test('profile activity promotes related channels while excluding seen titles', () => {
+  const entries = file('Public', [
+    '#EXTINF:-1 group-title="Science",Alpha', 'https://media.example/live/8.ts',
+    '#EXTINF:-1 group-title="Culture",Beta', 'https://media.example/live/9.ts',
+    '#EXTINF:-1 group-title="Science",Gamma', 'https://media.example/live/10.ts',
+  ])
+  const live = buildIndex('live', entries.live)
+  const result = discover({ live }, [{ id: live.all.find(t => t.name === 'Alpha')!.id, kind:'live', count:3 }], [], [])
+  assert.deepEqual(result.picks.map(v => v.title), ['Gamma'])
+  assert.equal(result.top[0].title, 'Alpha')
+  assert.deepEqual(discover({ live }, [], [], []).picks, [])
+})
+
+test('continue watching links to an episode and omits completed movies', () => {
+  const cards = progress([
+    { contentType:'MOVIE', contentId:'done', content:{title:'Done'}, positionSeconds:240, durationSeconds:240 },
+    { contentType:'EPISODE', contentId:'ep7', content:{title:'Secret', seriesTitle:'Show', seriesId:'abc'}, positionSeconds:60, durationSeconds:600 },
+  ], true)
+  assert.equal(cards.length, 1)
+  assert.equal(cards[0].percent, 10)
+  assert.equal(cards[0].href, '/series/abc?from=home&episode=ep7')
+  assert.equal(cards[0].detail, '9 min left')
+})
+
+test('schedule removes repeated episodes, ranks shows and keeps searches on site', () => {
+  const show = { id: 1, url:'https://www.tvmaze.com/shows/1', name:'A & B', weight:98 }
+  const items = broadcasts([{ show }, { show: { ...show, id:2, weight:10 } }, { show }])
+  assert.equal(items.length, 2)
+  assert.equal(items[0].href, '/search?title=A%20%26%20B')
+})
+
+test('browse state survives detail navigation within each profile and only permits internal return paths', () => {
+  const saved = new Map<string,string>()
+  let profile = 'one'
+  const stub = { getItem: (k: string) => saved.get(k), setItem: (k: string, v: string) => saved.set(k,v) }
+  const props = { localStorage: { getItem: () => profile }, sessionStorage: stub, location: { search: '?from=search' } }
+  const old = Object.getOwnPropertyDescriptors(globalThis)
+  try {
+    for (const [name,value] of Object.entries(props)) Object.defineProperty(globalThis, name, { value, configurable:true })
+    saveView('live', { query:'dw', categoryQuery:'news', category:'2', sort:'name-desc', limit:400 })
+    saveView('live', { top:1450 })
+    assert.equal(readView('live').query,'dw')
+    assert.equal(readView('live').top,1450)
+    assert.equal(readView('movies').query,'')
+    profile = 'two'
+    assert.equal(readView('live').query,'')
+    assert.equal(returnTo('live'),'/search')
+    props.location.search = '?from=https://example.com'
+    assert.equal(returnTo('live'),'/live')
+  } finally {
+    for (const key of Object.keys(props)) {
+      if (old[key]) Object.defineProperty(globalThis, key, old[key])
+      else Reflect.deleteProperty(globalThis, key)
+    }
+  }
+})

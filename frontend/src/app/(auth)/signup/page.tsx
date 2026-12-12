@@ -3,6 +3,7 @@
 import Link from "next/link"
 import { useState } from "react"
 import { useRouter } from "next/navigation"
+import { addPublicTV, beginSession } from "@/lib/account"
 import { api } from "@/lib/api"
 import { ArrowLeft } from "lucide-react"
 
@@ -12,20 +13,39 @@ export default function SignupPage() {
   const [password, setPassword] = useState("")
   const [name, setName] = useState("")
   const [error, setError] = useState("")
+  const [demo, setDemo] = useState(false)
+  const [created, setCreated] = useState(false)
   const [loading, setLoading] = useState(false)
 
   const handleSignup = async (e: React.FormEvent) => {
     e.preventDefault()
+    if (loading || created) return
     setLoading(true)
     setError("")
 
+    let registered = false
+    const address = email.trim().toLowerCase()
     try {
-      await api.register(email, password)
-
-      // Assume the backend returns the user or token, for now just redirect to login
-      router.push("/login")
-    } catch (err: any) {
-      setError(err.message || "An error occurred during sign up")
+      await api.register(address, password)
+      registered = true
+      setCreated(true)
+      beginSession(await api.login(address, password))
+      setPassword("")
+      const profile = await api.createProfile({ name: name.trim() || "My profile", profileType: "ADULT" })
+      localStorage.setItem("profileId", profile.id)
+      if (demo) {
+        try {
+          const providerId = await addPublicTV()
+          sessionStorage.setItem('ipgenz.sync.' + profile.id, providerId)
+        } catch {
+          setError("Your account is ready. Open Providers to check the public playlist or retry the sync.")
+          return
+        }
+      }
+      router.replace("/home")
+    } catch (err: unknown) {
+      setError(registered ? "Account created. Sign in to finish setting up your profile." :
+        err instanceof Error ? err.message : "Could not create your account.")
     } finally {
       setLoading(false)
     }
@@ -59,12 +79,13 @@ export default function SignupPage() {
           </div>
         )}
 
-        <form className="space-y-6" onSubmit={handleSignup}>
+        {created && !loading && <div className="mb-6 flex gap-4"><Link href="/login" className="underline">Sign in</Link><Link href="/providers" className="underline">Providers</Link></div>}
+        <form className="space-y-4" onSubmit={handleSignup}>
           <div>
             <label className="block text-sm font-medium text-white/70 mb-2">Full Name</label>
             <input 
               type="text" 
-              value={name}
+              value={name} maxLength={48} aria-label="Full name" autoComplete="name"
               onChange={(e) => setName(e.target.value)}
               className="w-full bg-white/5 border border-white/10 rounded-lg px-4 py-3 text-white focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary transition-all"
               placeholder="John Doe"
@@ -73,7 +94,7 @@ export default function SignupPage() {
           <div>
             <label className="block text-sm font-medium text-white/70 mb-2">Email Address</label>
             <input 
-              type="email"
+              type="email" aria-label="Email address" autoComplete="email"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               required
@@ -84,7 +105,7 @@ export default function SignupPage() {
           <div>
             <label className="block text-sm font-medium text-white/70 mb-2">Password</label>
             <input 
-              type="password"
+              type="password" aria-label="Password" autoComplete="new-password" minLength={8}
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               required
@@ -92,10 +113,15 @@ export default function SignupPage() {
               placeholder="••••••••"
             />
           </div>
+          <p className="text-xs text-zinc-400">Use at least 8 characters.</p>
+          <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-white/15 bg-white/5 p-4">
+            <input type="checkbox" className="mt-1 size-4 shrink-0 accent-primary" checked={demo} onChange={e => setDemo(e.target.checked)} />
+            <span><strong>Add the demo playlist</strong><span className="mt-1 block text-xs text-zinc-400">Import public live TV from IPTV-org. You can remove it in Providers. Channel availability varies.</span></span>
+          </label>
 
           <button 
             type="submit" 
-            disabled={loading}
+            disabled={loading || created}
             className="w-full bg-primary hover:bg-primary/90 text-white font-bold py-4 rounded-lg transition-colors mt-2 disabled:opacity-50"
           >
             {loading ? "Signing up..." : "Sign Up"}

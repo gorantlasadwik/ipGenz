@@ -1,244 +1,188 @@
-"use client"
+'use client'
 
-import { useEffect, useState, useRef } from "react"
-import { Play, Plus, ChevronLeft, ChevronRight } from "lucide-react"
-import Link from "next/link"
-import { api } from "@/lib/api"
-import { homeShelf } from "@/lib/catalog"
+import Link from 'next/link'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { ArrowRight, ChevronLeft, ChevronRight, Clapperboard, Play, Radio, Search, SlidersHorizontal } from 'lucide-react'
+import { WatchParties } from '@/components/WatchParties'
+import { api } from '@/lib/api'
+import { addPublicTV } from '@/lib/account'
+import { clearCatalog, catalog } from '@/lib/catalog'
+import { broadcasts, card, discover, progress, type Card, type LibraryRow } from '@/lib/discovery'
+import { usePreferences, visits, type Visit } from '@/lib/preferences'
+import type { Kind } from '@/lib/playlists'
+import './home.css'
 
-export default function HomePage() {
-  const [movies, setMovies] = useState<any[]>([])
-  const [series, setSeries] = useState<any[]>([])
-  const [channels, setChannels] = useState<any[]>([])
-  const [continueWatching, setContinueWatching] = useState<any[]>([])
-  const [loading, setLoading] = useState(true)
+type Index = Awaited<ReturnType<typeof catalog>>
+type Shelf = { title: string; items: Card[]; path?: string; note?: string }
 
-  useEffect(() => {
-    const profileId = localStorage.getItem("profileId");
-    Promise.all([
-      (profileId ? api.getRecommendations(profileId) : Promise.resolve(null)).catch(() => null),
-      homeShelf('live', []),
-      profileId ? api.getContinueWatching(profileId).catch(() => []) : Promise.resolve([])
-    ]).then(async ([recs, c, cw]) => {
-      const [films, shows] = await Promise.all([
-        homeShelf('movies', recs?.recommendedMovies || []),
-        homeShelf('series', recs?.recommendedSeries || []),
-      ])
-      setMovies(films)
-      setSeries(shows)
-      setChannels(c.slice(0, 15))
-      setContinueWatching(cw || [])
-      setLoading(false)
-    }).catch(() => setLoading(false))
-  }, [])
-
-  if (loading) {
-    return <div className="flex items-center justify-center h-full w-full bg-black"><div className="w-12 h-12 border-4 border-primary border-t-transparent rounded-full animate-spin" /></div>
+function Rail({ title, items, path, note }: Shelf) {
+  const rail = useRef<HTMLDivElement>(null)
+  if (!items.length) return null
+  const move = (direction: number) => {
+    const row = rail.current
+    if (row) row.scrollBy({ left: direction * row.clientWidth * .8 })
   }
-
-  const isEmpty = movies.length === 0 && series.length === 0 && channels.length === 0
-
-  if (isEmpty) {
-    return (
-      <div className="relative h-screen w-full bg-black flex items-center justify-center">
-        <div 
-          className="absolute inset-0 bg-cover bg-center opacity-30"
-          style={{ backgroundImage: `url('https://image.tmdb.org/t/p/original/mAJ84W6I8I272Da87qxcj2DpTOo.jpg')` }}
-        />
-        <div className="absolute inset-0 bg-gradient-to-t from-black via-black/80 to-transparent" />
-        
-        <div className="relative z-10 text-center max-w-2xl px-6 flex flex-col items-center">
-          <h1 className="text-6xl font-black text-white mb-6 tracking-tight">Welcome to IPGENZ</h1>
-          <p className="text-xl text-white/70 mb-10">
-            Sync your IPTV providers to unlock thousands of beautifully organized movies, series, and live channels instantly.
-          </p>
-          <Link href="/providers" className="bg-primary hover:bg-primary/90 text-white font-bold px-10 py-4 rounded-full text-lg transition shadow-[0_0_40px_rgba(124,58,237,0.4)] flex items-center gap-3">
-            <Plus size={24} /> Add Provider
-          </Link>
-        </div>
-      </div>
-    )
-  }
-
-  const featured = movies.length > 0 ? movies[0] : (series.length > 0 ? series[0] : null)
-
-  return (
-    <div className="relative h-screen w-full bg-black overflow-hidden flex flex-col">
-      {/* Featured Background & Overlay */}
-      {featured && (
-        <div className="absolute inset-0 z-0">
-          <div 
-            className="absolute inset-0 bg-cover bg-center transition-transform duration-1000 scale-105"
-            style={{ backgroundImage: `url('${featured.backdrop || featured.poster || "https://images.unsplash.com/photo-1536440136628-849c177e76a1?q=80&w=2525&auto=format&fit=crop"}')` }}
-          />
-          {/* Dark gradient vignette matching the screenshot */}
-          <div className="absolute inset-0 bg-gradient-to-t from-black via-black/40 to-transparent" />
-          <div className="absolute inset-0 bg-gradient-to-r from-black/80 via-black/20 to-transparent" />
-        </div>
-      )}
-
-      {/* Main Content Area */}
-      <div className="relative z-10 flex-1 overflow-y-auto pt-32 md:pt-40 px-4 sm:px-8 md:px-12 pb-20 scrollbar-hide">
-        
-        {/* Hero Info */}
-        {featured && (
-          <div className="max-w-3xl mb-10 md:mb-16 animate-in slide-in-from-bottom-8 duration-700 fade-in">
-            <h1 className="text-4xl sm:text-6xl md:text-7xl font-black text-white leading-tight tracking-tighter drop-shadow-2xl mb-4">
-              {featured.name.toUpperCase()}
-            </h1>
-            
-            <div className="flex items-center gap-4 text-white/90 text-xs md:text-sm font-semibold mb-6 md:mb-8">
-              {featured.category?.name && <span>{featured.category.name}</span>}
-              {featured.year && <span>{featured.year}</span>}
-            </div>
-
-            <div className="flex items-center gap-3 md:gap-4">
-              <Link 
-                href={movies.length > 0 ? `/movies/${featured.id}` : `/series/${featured.id}`} 
-                className="flex items-center gap-2 bg-[#8a2be2] hover:bg-[#9b3df3] text-white px-6 md:px-10 py-2.5 md:py-3 rounded-full font-bold text-sm md:text-base transition shadow-[0_0_30px_rgba(138,43,226,0.5)]"
-              >
-                <Play fill="currentColor" size={16} className="md:w-5 md:h-5" /> PLAY
-              </Link>
-              <Link href="/providers" className="inline-flex items-center gap-2 rounded-full border border-white/40 bg-black/40 px-4 py-2.5 text-sm font-semibold hover:border-white">
-                <Plus size={17} /> Import playlists
-              </Link>
-            </div>
+  return <section className="rail">
+    <header><h2>{title}</h2>
+      {path && <Link href={path}>See all <ArrowRight size={14}/></Link>}
+      <button aria-label={'Scroll ' + title + ' left'} onClick={() => move(-1)}><ChevronLeft size={18}/></button>
+      <button aria-label={'Scroll ' + title + ' right'} onClick={() => move(1)}><ChevronRight size={18}/></button>
+    </header>
+    {note && <p>{note}</p>}
+    <div className="reel" ref={rail}>
+      {items.map(item => <article key={item.credit || item.href} data-live={!!item.live}>
+        <Link href={item.href} prefetch={false} className="title-tile">
+          <div className="art">
+            {item.live ? <Radio size={32}/> : <Clapperboard size={32}/>}
+            {item.artwork && <img src={item.artwork} loading="lazy" referrerPolicy="no-referrer" alt=""
+              onError={e => { e.currentTarget.hidden = true }}/>}
+            <span><Play size={19} fill="currentColor"/></span>
+            {item.percent !== undefined && <progress max={100} value={item.percent}/>}
           </div>
-        )}
-
-        {/* Horizontal Carousels */}
-        <div className="flex flex-col gap-10 mt-auto">
-          {continueWatching.length > 0 && (
-            <ScrollRail title="CONTINUE WATCHING">
-              {continueWatching.map(cw => {
-                const item = {...cw.content, name: cw.content.title, poster: cw.content.posterUrl, id: cw.contentId, type: cw.contentType};
-                return <ContentCard key={item.id} item={item} type="mixed" />
-              })}
-            </ScrollRail>
-          )}
-          {movies.length > 1 && (
-            <ScrollRail title="RECOMMENDED MOVIES">
-              {movies.slice(1).map(item => (
-                <ContentCard key={item.id} item={item} type="movie" />
-              ))}
-            </ScrollRail>
-          )}
-          {series.length > 0 && (
-            <ScrollRail title="RECOMMENDED SERIES">
-              {series.map(item => (
-                <ContentCard key={item.id} item={item} type="series" />
-              ))}
-            </ScrollRail>
-          )}
-          {channels.length > 0 && (
-            <ScrollRail title="LIVE CHANNELS">
-              {channels.map((ch) => (
-                <Link href={`/live/${ch.id}`} key={ch.id} className="snap-start shrink-0 w-64 bg-zinc-900/50 backdrop-blur-md border border-white/10 rounded-xl p-4 hover:border-white/30 transition hover:scale-105 group cursor-pointer">
-                  <div className="h-20 flex items-center justify-center mb-2">
-                    {ch.logo ? <img src={ch.logo} alt={ch.name} className="max-h-full max-w-full object-contain drop-shadow-lg" /> : <h3 className="font-bold text-lg text-center text-white">{ch.name}</h3>}
-                  </div>
-                  <p className="text-xs text-white/60 text-center font-bold tracking-widest uppercase truncate">{ch.category?.name}</p>
-                </Link>
-              ))}
-            </ScrollRail>
-          )}
-        </div>
-      </div>
+          <b>{item.title}</b><small className="card-detail">{item.detail}</small>
+        </Link>
+        {item.credit && <a className="credit" href={item.credit} rel="noreferrer" target="_blank">TVmaze ↗</a>}
+      </article>)}
     </div>
-  )
+  </section>
 }
 
-function ScrollRail({ title, children }: { title: string, children: React.ReactNode }) {
-  const rowRef = useRef<HTMLDivElement>(null)
-  const [showLeft, setShowLeft] = useState(false)
-  const [showRight, setShowRight] = useState(true)
+function OnToday({ country }: { country: string }) {
+  const [shows, setShows] = useState<Card[]>([])
+  useEffect(() => {
+    const controller = new AbortController()
+    const today = new Date()
+    const date = new Date(+today - today.getTimezoneOffset() * 60000).toISOString().slice(0,10)
+    fetch('https://api.tvmaze.com/schedule?country=' + encodeURIComponent(country) + '&date=' + date,
+      { signal: controller.signal, credentials: 'omit', referrerPolicy: 'no-referrer' })
+      .then(r => r.ok ? r.json() : []).then(rows => { if (!controller.signal.aborted) setShows(broadcasts(rows)) })
+      .catch(() => {})
+    return () => controller.abort()
+  }, [country])
+  return <Rail title={'Popular today · ' + country} items={shows}
+    note="Ranked by TVmaze popularity among today’s broadcasts. Select a show to search your library. TVmaze data and images · CC BY-SA."/>
+}
 
-  const updateArrows = () => {
-    if (rowRef.current) {
-      const { scrollLeft, scrollWidth, clientWidth } = rowRef.current
-      setShowLeft(scrollLeft > 10)
-      setShowRight(scrollLeft < scrollWidth - clientWidth - 10)
-    }
+function SyncNotice({ profile, onReady, empty }: { profile: string; onReady: () => void; empty: boolean }) {
+  const key = 'ipgenz.sync.' + profile
+  const [id, track] = useState(() => sessionStorage.getItem(key))
+  const [pending, busy] = useState(false)
+  const [error, failed] = useState(false)
+  async function add() {
+    busy(true)
+    try {
+      const provider = await addPublicTV()
+      sessionStorage.setItem(key, provider)
+      track(provider)
+    } catch { failed(true) } finally { busy(false) }
   }
+  useEffect(() => {
+    if (!id) return
+    let closed = false
+    let timer: ReturnType<typeof setTimeout>
+    let tries = 0
+    async function poll() {
+      const result = await api.getSyncProgress(id!).catch(() => null)
+      if (closed) return
+      if (result?.status === 'COMPLETED') {
+        sessionStorage.removeItem(key)
+        track(null)
+        clearCatalog()
+        onReady()
+      } else if (['ERROR', 'STOPPED'].includes(result?.status) || ++tries > 120) {
+        sessionStorage.removeItem(key)
+        track(null)
+        failed(true)
+      } else timer = setTimeout(poll, 3000)
+    }
+    void poll()
+    return () => { closed = true; clearTimeout(timer) }
+  }, [id, key, onReady])
+  if (!id && !error && !empty && !pending) return null
+  return <div role="status" className="sync-note">
+    {error ? 'Check the public playlist in Providers to finish syncing.' :
+      pending || id ? 'Syncing IPTV-org public channels…' :
+      <button onClick={add}>+ Add IPTV-org demo channels</button>}
+    <Link href="/providers">Manage providers →</Link>
+  </div>
+}
+
+export default function Home() {
+  const [prefs] = usePreferences()
+  const [library, setLibrary] = useState<Partial<Record<Kind, Index>>>({})
+  const [activity, loadActivity] = useState<Visit[]>([])
+  const [favorites, setFavorites] = useState<LibraryRow[]>([])
+  const [history, setHistory] = useState<LibraryRow[]>([])
+  const [profile, setProfile] = useState('')
+  const [revision, refresh] = useState(0)
+  const [loaded, ready] = useState(false)
+  const [problem, issue] = useState(false)
+  const [invited, setInvited] = useState(false)
+  const reload = useMemo(() => () => refresh(n => n + 1), [])
 
   useEffect(() => {
-    const el = rowRef.current
-    if (el) {
-      updateArrows()
-      el.addEventListener('scroll', updateArrows)
-      window.addEventListener('resize', updateArrows)
-      
-      const timer = setTimeout(updateArrows, 500)
-      return () => {
-        el.removeEventListener('scroll', updateArrows)
-        window.removeEventListener('resize', updateArrows)
-        clearTimeout(timer)
-      }
+    let current = true
+    const id = localStorage.getItem('profileId') || ''
+    void Promise.resolve().then(() => {
+      if (!current) return
+      setProfile(id)
+      issue(false)
+      setInvited(new URLSearchParams(location.search).has('room'))
+      loadActivity(visits())
+    })
+    if (id) {
+      api.getContinueWatching(id).then(items => { if (current && Array.isArray(items)) setHistory(items) }).catch(() => {})
+      api.getFavorites(id).then(items => { if (current && Array.isArray(items)) setFavorites(items) }).catch(() => {})
     }
-  }, [children])
+    const kinds: Kind[] = ['live', 'movies', 'series']
+    Promise.all(kinds.map(async kind => {
+      try {
+        const data = await catalog(kind)
+        if (current) setLibrary(prev => ({ ...prev, [kind]: data }))
+      } catch { if (current) issue(true) }
+    })).then(() => { if (current) ready(true) })
+    return () => { current = false }
+  }, [revision])
 
-  const handleScroll = (direction: 'left' | 'right') => {
-    if (rowRef.current) {
-      const { clientWidth } = rowRef.current
-      const scrollAmount = direction === 'left' ? -clientWidth * 0.75 : clientWidth * 0.75
-      rowRef.current.scrollBy({
-        left: scrollAmount,
-        behavior: 'smooth'
-      })
-    }
-  }
-
-  return (
-    <div className="flex flex-col gap-4 relative group/rail">
-      <h2 className="text-lg font-bold text-white tracking-widest px-2">{title}</h2>
-      
-      {/* Left Arrow Button */}
-      {showLeft && (
-        <button 
-          onClick={() => handleScroll('left')}
-          className="absolute left-0 bottom-6 top-10 w-12 bg-black/60 hover:bg-black/80 text-white flex items-center justify-center cursor-pointer z-20 transition-all opacity-0 group-hover/rail:opacity-100 border-none rounded-r-lg"
-        >
-          <ChevronLeft size={30} />
-        </button>
-      )}
-
-      {/* Right Arrow Button */}
-      {showRight && (
-        <button 
-          onClick={() => handleScroll('right')}
-          className="absolute right-0 bottom-6 top-10 w-12 bg-black/60 hover:bg-black/80 text-white flex items-center justify-center cursor-pointer z-20 transition-all opacity-0 group-hover/rail:opacity-100 border-none rounded-l-lg"
-        >
-          <ChevronRight size={30} />
-        </button>
-      )}
-
-      {/* Scrollable Row */}
-      <div 
-        ref={rowRef}
-        className="flex gap-4 overflow-x-auto pb-6 px-2 snap-x scroll-smooth scrollbar-hide"
-      >
-        {children}
+  const { top, picks, recent } = useMemo(() => discover(library, activity, favorites, history), [library, activity, favorites, history])
+  const watch = progress(history, prefs.spoilers)
+  const hero = (prefs.resume && watch[0]) || (prefs.recent && recent[0]) || (prefs.suggestions && picks[0])
+  const resume = hero && watch.includes(hero)
+  const rows = (kind: Kind) => (library[kind]?.all || []).slice(0, 20).map(t => card(kind, t))
+  const total = (library.live?.all.length || 0) + (library.movies?.all.length || 0) + (library.series?.all.length || 0)
+  const empty = loaded && !total && !problem
+  const heroLabel = hero ? (resume ? 'Continue watching' : hero.live ? 'Live TV' : 'Your library') : 'ipGenz • Home'
+  return <div className="dashboard">
+    <section className="spotlight">
+      <img className="scenery" src={hero && !hero.live && hero.artwork || '/demo/twilight.jpg'} alt=""
+        onError={e => { e.currentTarget.src = '/demo/twilight.jpg' }}/>
+      <div className="spotlight-text">
+        <strong>{heroLabel}</strong>
+        <h1>{hero ? hero.title : empty ? 'Build your lineup' : 'What’s on?'}</h1>
+        <p>{hero ? hero.detail : !loaded && !total ? 'Loading your library…' : empty ? 'Start with public TV or add your own provider.' :
+          total.toLocaleString() + ' titles in your library. Find a favorite or join a live broadcast.'}</p>
+        <div>
+          <Link href={hero ? hero.href : empty ? '/providers' : '/search'}>
+            {hero ? <Play fill="currentColor" size={19}/> : empty ? <Radio size={19}/> : <Search size={19}/>}
+            {hero ? resume ? 'Resume' : hero.live ? 'Tune in' : 'Open title' : empty ? 'Add provider' : 'Explore library'}
+          </Link>
+          <Link href="/settings"><SlidersHorizontal size={17}/> Customize</Link>
+        </div>
       </div>
+      {hero && hero.live && hero.artwork && <img className="featured-logo" src={hero.artwork} alt="" onError={e => { e.currentTarget.hidden = true }}/>}
+    </section>
+    <div className="collections">
+      {profile && <SyncNotice profile={profile} onReady={reload} empty={empty}/>}
+      {problem && <button className="sync-note" onClick={reload}>Part of the library couldn’t load. Try again →</button>}
+      {prefs.resume && <Rail title="Continue watching" items={watch}/>}
+      {prefs.recent && <Rail title="Your top channels" path="/live" items={top}/>}
+      {prefs.suggestions && <Rail title="Picked for you" note="Based on categories you open, watch or save." items={picks}/>}
+      {(prefs.parties || invited) && <WatchParties/>}
+      {prefs.recent && <Rail title="Recently opened" items={recent.filter(v => !v.live)}/>}
+      {prefs.live && <Rail title="Live TV" path="/live" items={rows('live')}/>}
+      {prefs.movies && <Rail title="Movies" path="/movies" items={rows('movies')}/>}
+      {prefs.series && <Rail title="Series" path="/series" items={rows('series')}/>}
+      {prefs.schedule && <OnToday key={prefs.country} country={prefs.country}/>}
     </div>
-  )
-}
-
-function ContentCard({ item, type }: { item: any, type: "movie" | "series" | "mixed" }) {
-  const routeType = type === 'mixed' ? (item.type === 'MOVIE' || item.type === 'movie' ? 'movies' : 'series') : (type === 'movie' ? 'movies' : 'series');
-  return (
-    <Link 
-      href={`/${routeType}/${item.id}`}
-      className="snap-start shrink-0 w-44 aspect-[2/3] bg-zinc-900 rounded-lg overflow-hidden relative group cursor-pointer border border-transparent hover:border-white/50 transition-all duration-300 hover:scale-105 hover:-translate-y-2 shadow-xl hover:shadow-2xl"
-    >
-      {item.poster ? (
-        <div className="absolute inset-0 bg-cover bg-center transition-transform duration-500 group-hover:scale-110" style={{ backgroundImage: `url('${item.poster}')` }} />
-      ) : (
-        <div className="absolute inset-0 flex items-center justify-center p-4 text-center text-white/30">{item.name}</div>
-      )}
-      <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-transparent to-transparent flex flex-col justify-end p-4">
-        <div className="text-sm font-bold text-white truncate mb-2">{item.name}</div>
-        <Play className="absolute inset-0 m-auto fill-white text-white w-10 h-10 drop-shadow-2xl scale-50 opacity-0 group-hover:scale-100 group-hover:opacity-100 transition-all duration-300 delay-100" />
-      </div>
-    </Link>
-  );
+  </div>
 }

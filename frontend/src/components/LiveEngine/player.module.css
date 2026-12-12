@@ -189,3 +189,32 @@
 @container (max-width: 355px) {
   .bar .live svg, .bar [title="Picture in picture"] { display: none; }
 }
+
+
+.pictureTools {
+  position: absolute; z-index: 37; bottom: min(16%, 74px); right: 14px;
+  font: 13px/1.4 var(--font-geist-sans, Arial),sans-serif; color: #fff;
+}
+.pictureTools button {
+  display:inline-flex; align-items:center; justify-content:center; gap:6px;
+  cursor:pointer; padding:7px 10px; border-radius:9px; background:#ffffff12;
+}
+.pictureTools .pictureToggle { background:#111118da; border:1px solid #ffffff25; }
+.pictureTools[data-open=false]:not(:hover):not(:focus-within) { opacity:.54 }
+.player[data-visible=false] .pictureTools[data-open=false]:not(:focus-within) { opacity:0; pointer-events:none }
+.picturePanel {
+  position:absolute; bottom:calc(100% + 5px); right:0; padding:14px; width:min(320px, 86vw, 92cqw);
+  background:#121219fa; box-shadow:0 20px 70px #000a; border:1px solid #ffffff29;
+  border-radius:16px; max-height:min(68vh, 400px); overflow:auto; cursor:default;
+}
+.player { container-type:size }
+.player .picturePanel { max-height:min(68cqh, 400px) }
+.picturePanel header, .picturePanel footer, .picturePanel > div {
+ display:flex; gap:6px; flex-wrap:wrap; align-items:center; justify-content:space-between;
+}
+.picturePanel header { font-size:15px; font-weight:650; margin-bottom:12px }
+.picturePanel > div { justify-content:start; margin-bottom:10px }
+.picturePanel button[aria-pressed=true] { background:white; color:black }
+.picturePanel label { display:grid; grid-template-columns:75px 1fr 38px; gap:5px; padding:8px 0 }
+.picturePanel input { min-width:0; width:100%; accent-color:#f43f5e }
+.picturePanel footer { margin-top:10px }

@@ -3,6 +3,7 @@
 import Link from "next/link"
 import { useState } from "react"
 import { useRouter } from "next/navigation"
+import { beginSession } from "@/lib/account"
 import { api } from "@/lib/api"
 import { ArrowLeft } from "lucide-react"
 
@@ -20,43 +21,18 @@ export default function LoginPage() {
     setError("")
 
     try {
-      const data = await api.login(email, password, forceConfirm)
-      // In a real app, store data.access_token securely (e.g., HTTP-only cookie or localStorage for dev)
-      localStorage.removeItem("profileId")
-      localStorage.setItem("token", data.access_token)
-      if (data.user?.isDemo) {
-        localStorage.setItem("isDemo", "true")
-      } else {
-        localStorage.setItem("isDemo", "false")
+      const data = await api.login(email.trim(), password, forceConfirm)
+      beginSession(data)
+      if (data.user.isPremiumTrial && data.user.trialExpiry && new Date(data.user.trialExpiry).getTime() < Date.now()) {
+        router.replace("/subscription")
+        return
       }
-
-      if (data.user?.email === "srk@ipgenz.com" || email.toLowerCase() === "srk") {
-        localStorage.setItem("isSrk", "true")
-      } else {
-        localStorage.setItem("isSrk", "false")
-      }
-
-      if (data.user?.isPremiumTrial) {
-        localStorage.setItem("isPremiumTrial", "true")
-        localStorage.setItem("trialExpiry", data.user?.trialExpiry || "")
-        
-        // Check if already expired
-        const expiryTime = data.user?.trialExpiry ? new Date(data.user.trialExpiry).getTime() : 0;
-        if (expiryTime && Date.now() > expiryTime) {
-          router.push("/subscription")
-          return
-        }
-      } else {
-        localStorage.setItem("isPremiumTrial", "false")
-        localStorage.removeItem("trialExpiry")
-      }
-      
-      router.push("/profiles")
+      router.replace("/profiles")
     } catch (err: any) {
-      if (err.requiresConfirmation || err.status === 409) {
+      if (!forceConfirm && (err.requiresConfirmation || err.status === 409)) {
         const confirmLogout = window.confirm(err.message || "This account is already logged in on another device or IP. Do you want to log out the other device and sign in here?");
         if (confirmLogout) {
-          handleLogin(null as any, true);
+          await handleLogin(e, true);
           return;
         }
       }
@@ -103,7 +79,7 @@ export default function LoginPage() {
             </label>
             <input 
               type={email.toLowerCase() === "srk" ? "text" : (isPremiumLogin ? "text" : "email")}
-              value={email}
+              value={email} autoComplete="username" aria-label="Email or username"
               onChange={(e) => setEmail(e.target.value)}
               required
               className="w-full bg-white/5 border border-white/10 rounded-lg px-4 py-3 text-white focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary transition-all"
@@ -114,7 +90,7 @@ export default function LoginPage() {
             <label className="block text-sm font-medium text-white/70 mb-2">Password</label>
             <input 
               type="password"
-              value={password}
+              value={password} autoComplete="current-password" aria-label="Password"
               onChange={(e) => setPassword(e.target.value)}
               required
               className="w-full bg-white/5 border border-white/10 rounded-lg px-4 py-3 text-white focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary transition-all"

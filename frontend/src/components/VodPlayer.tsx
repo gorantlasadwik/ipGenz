@@ -1,5 +1,7 @@
 "use client"
 
+import { PictureTools } from './LiveEngine/PictureTools'
+import { usePreferences } from '@/lib/preferences'
 import React, { useEffect, useRef, useState } from 'react'
 import { 
   Play, Pause, RotateCcw, Volume2, VolumeX, Maximize, 
@@ -94,7 +96,6 @@ export const VodPlayer: React.FC<VodPlayerProps> = ({
   
   // Custom Controls State
   const [playbackSpeed, setPlaybackSpeed] = useState(1)
-  const [aspectRatio, setAspectRatio] = useState<'auto' | 'original' | '16:9' | '4:3' | '21:9' | 'stretch' | 'fill' | 'crop'>('auto')
   const [subtitleSize, setSubtitleSize] = useState<'small' | 'medium' | 'large' | 'extra-large'>('medium')
   const [subtitleColor, setSubtitleColor] = useState<string>('#ffffff')
   const [subtitleBg, setSubtitleBg] = useState<string>('rgba(0, 0, 0, 0.5)')
@@ -115,6 +116,8 @@ export const VodPlayer: React.FC<VodPlayerProps> = ({
   // Continue Watching Prompt
   const [resumePrompt, setResumePrompt] = useState<{ show: boolean; position: number }>({ show: false, position: 0 })
 
+  const [prefs] = usePreferences()
+  const cancelled = useRef(false)
   // Series Autoplay Countdown
   const [autoplayCountdown, setAutoplayCountdown] = useState<number | null>(null)
   const [nextEpisode, setNextEpisode] = useState<any>(null)
@@ -163,7 +166,7 @@ export const VodPlayer: React.FC<VodPlayerProps> = ({
 
     // Flatten all episodes
     const eps: any[] = []
-    seriesData.seasons.forEach((season: any) => {
+    ;[...seriesData.seasons].sort((a,b) => a.seasonNumber - b.seasonNumber).forEach((season: any) => {
       if (season.episodes) {
         const sorted = [...season.episodes].sort((a, b) => a.episodeNumber - b.episodeNumber)
         eps.push(...sorted)
@@ -499,26 +502,6 @@ export const VodPlayer: React.FC<VodPlayerProps> = ({
     return () => document.removeEventListener('fullscreenchange', onFsChange)
   }, [])
 
-  // 7. Dynamic Aspect Ratio classes
-  const getAspectClass = () => {
-    switch (aspectRatio) {
-      case '16:9': return 'w-full h-full object-cover aspect-[16/9]'
-      case '4:3': return 'w-full h-full object-cover aspect-[4/3]'
-      case '21:9': return 'w-full h-full object-cover aspect-[21/9]'
-      case 'stretch': return 'w-full h-full object-fill'
-      case 'fill': return 'w-full h-full object-cover'
-      case 'crop': return 'w-full h-full object-cover scale-110 transition-transform duration-300'
-      case 'original': return 'w-auto h-auto max-w-full max-h-full object-none'
-      default: return 'w-full h-full object-contain'
-    }
-  }
-
-  const cycleAspectRatio = () => {
-    const orders: typeof aspectRatio[] = ['auto', '16:9', '4:3', '21:9', 'stretch', 'fill', 'crop']
-    const nextIdx = (orders.indexOf(aspectRatio) + 1) % orders.length
-    setAspectRatio(orders[nextIdx])
-  }
-
   // 8. Custom Playback Speed
   const changeSpeed = (speed: number) => {
     if (videoRef.current) {
@@ -597,36 +580,16 @@ export const VodPlayer: React.FC<VodPlayerProps> = ({
       setLocalDuration(videoDur)
     }
 
-    // Series Autoplay Trigger: 15s remaining
-    if (contentType === 'EPISODE' && nextEpisode && duration > 0 && (duration - cur <= 15)) {
-      if (autoplayCountdown === null) {
-        setAutoplayCountdown(15)
-      }
-    } else {
-      if (autoplayCountdown !== null && (duration - cur > 15)) {
-        setAutoplayCountdown(null)
-      }
-    }
+    const left = videoDur - cur
+    const pending = contentType === 'EPISODE' && nextEpisode && prefs.autoNext &&
+      !cancelled.current && left > 0 && left <= prefs.countdown
+    setAutoplayCountdown(pending ? Math.ceil(left) : null)
   }
 
-  // Autoplay Countdown decrements
-  useEffect(() => {
-    if (autoplayCountdown === null) return
-    if (autoplayCountdown <= 0) {
-      // Countdown complete, play next episode
-      setAutoplayCountdown(null)
-      if (onPlayEpisode && nextEpisode) {
-        onPlayEpisode(nextEpisode)
-      }
-      return
-    }
-
-    const timer = setTimeout(() => {
-      setAutoplayCountdown(prev => (prev !== null ? prev - 1 : null))
-    }, 1000)
-
-    return () => clearTimeout(timer)
-  }, [autoplayCountdown, nextEpisode, onPlayEpisode])
+  function finishEpisode() {
+    if (contentType === 'EPISODE' && nextEpisode && prefs.autoNext && !cancelled.current)
+      onPlayEpisode?.(nextEpisode)
+  }
 
   // 12. Keep controls visible during actions, fade when idle
   const triggerControlsVisibility = () => {
@@ -816,6 +779,7 @@ export const VodPlayer: React.FC<VodPlayerProps> = ({
       } as React.CSSProperties}
       className="relative w-full h-full bg-[#030303] overflow-hidden select-none"
     >
+      <PictureTools />
       {/* Simulated Brightness overlay */}
       <div 
         className="absolute inset-0 bg-black pointer-events-none z-10 transition-opacity duration-200" 
@@ -826,6 +790,7 @@ export const VodPlayer: React.FC<VodPlayerProps> = ({
       <video
         ref={videoRef}
         onTimeUpdate={handleTimeUpdate}
+        onEnded={finishEpisode}
         onDurationChange={() => {
           if (videoRef.current?.duration && isFinite(videoRef.current.duration)) {
             setLocalDuration(videoRef.current.duration)
@@ -835,7 +800,7 @@ export const VodPlayer: React.FC<VodPlayerProps> = ({
         onPlay={() => setIsPlaying(true)}
         onPause={() => setIsPlaying(false)}
         onClick={handlePlayPause}
-        className={`bg-black cursor-pointer pointer-events-auto transition-all ${getAspectClass()}`}
+        className={`bg-black cursor-pointer pointer-events-auto transition-all w-full h-full object-contain`}
         playsInline
       />
 
@@ -886,7 +851,7 @@ export const VodPlayer: React.FC<VodPlayerProps> = ({
           <div>
             <p className="text-zinc-400 text-xs font-semibold uppercase tracking-wider mb-0.5">Next Episode</p>
             <h4 className="font-bold text-white text-sm line-clamp-1 mb-2">
-              {nextEpisode.title || `Episode ${nextEpisode.episodeNumber}`}
+              {(!prefs.spoilers && nextEpisode.title) || `Episode ${nextEpisode.episodeNumber}`}
             </h4>
             <div className="flex gap-3">
               <button 
@@ -899,7 +864,7 @@ export const VodPlayer: React.FC<VodPlayerProps> = ({
                 Play Now
               </button>
               <button 
-                onClick={() => setAutoplayCountdown(null)}
+                onClick={() => { cancelled.current = true; setAutoplayCountdown(null) }}
                 className="bg-white/10 hover:bg-white/20 text-white text-xs font-semibold px-3 py-1.5 rounded transition"
               >
                 Cancel
@@ -1026,14 +991,8 @@ export const VodPlayer: React.FC<VodPlayerProps> = ({
                 />
               </div>
 
-              {/* Aspect ratio label */}
-              <button 
-                onClick={cycleAspectRatio}
-                className="text-xs font-black uppercase bg-white/5 border border-white/10 rounded-md px-2 py-1 text-zinc-300 hover:text-white transition"
-                title="Change Aspect Ratio"
-              >
-                Aspect: {aspectRatio}
-              </button>
+              {prevEpisode && <button className="text-xs" onClick={() => onPlayEpisode?.(prevEpisode)}>Previous</button>}
+              {nextEpisode && <button className="text-xs" onClick={() => onPlayEpisode?.(nextEpisode)}>Next</button>}
             </div>
 
             {/* Right Hand Controls: speed, audio/sub, pip, quality, screenshot, fullscreen */}

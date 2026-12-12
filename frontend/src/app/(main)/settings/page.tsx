@@ -1,11 +1,12 @@
 "use client"
 
 import { useState } from "react"
+import { Preferences } from "@/components/Preferences"
 import { Settings, User, Bell, Shield, Database, Trash2 } from "lucide-react"
 import { api } from "@/lib/api"
 
 export default function SettingsPage() {
-  const [activeTab, setActiveTab] = useState("account")
+  const [activeTab, setActiveTab] = useState("preferences")
   const currentProfileId = typeof window !== 'undefined' ? localStorage.getItem("profileId") : null;
 
   return (
@@ -18,6 +19,9 @@ export default function SettingsPage() {
       <div className="flex flex-col md:flex-row gap-8">
         {/* Settings Sidebar */}
         <div className="w-full md:w-64 flex flex-col gap-2 flex-shrink-0">
+          <button onClick={() => setActiveTab("preferences")} className={`flex items-center gap-3 px-4 py-3 rounded-lg font-bold transition-colors ${activeTab === "preferences" ? "bg-primary text-white" : "text-secondary-foreground hover:bg-white/5 hover:text-white"}`}>
+            <Settings size={20} /> Preferences
+          </button>
           <button onClick={() => setActiveTab("account")} className={`flex items-center gap-3 px-4 py-3 rounded-lg font-bold transition-colors ${activeTab === "account" ? "bg-primary text-white" : "text-secondary-foreground hover:bg-white/5 hover:text-white"}`}>
             <User size={20} /> Account
           </button>
@@ -34,6 +38,7 @@ export default function SettingsPage() {
 
         {/* Settings Content */}
         <div className="flex-1 max-w-2xl bg-surface border border-white/10 rounded-xl p-8">
+          {activeTab === "preferences" && <Preferences />}
           {activeTab === "account" && (
             <div className="space-y-8">
               <h2 className="text-2xl font-bold border-b border-white/10 pb-4">Account Settings</h2>

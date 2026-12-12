@@ -1,10 +1,12 @@
 "use client"
 
+import { remember } from '@/lib/preferences'
 import { SourcePicker } from "@/components/SourcePicker"
 import type { CatalogItem } from "@/lib/playlists"
 import { useEffect, useState } from "react"
 import { useParams } from "next/navigation"
 import { Play, Heart, Clock, ArrowLeft, Tv } from "lucide-react"
+import { returnTo } from "@/lib/browseState"
 import Link from "next/link"
 import { api, isDemoUser } from "@/lib/api"
 import { VodPlayer } from "@/components/VodPlayer"
@@ -27,6 +29,8 @@ function MovieView({ id, local }: { id: string; local?: CatalogItem }) {
   const [isFavorite, setIsFavorite] = useState(false)
   const [isWatchLater, setIsWatchLater] = useState(false)
   const [isDemo, setIsDemo] = useState(false)
+
+  useEffect(() => { if (movie && (isPlaying === "vod" || isPlaying === "live")) remember("movies", movie.id) }, [movie, isPlaying])
 
   useEffect(() => {
     setIsDemo(isDemoUser())
@@ -88,7 +92,7 @@ function MovieView({ id, local }: { id: string; local?: CatalogItem }) {
     return (
       <div className="flex flex-col items-center justify-center h-full">
         <h2 className="text-2xl font-bold text-white mb-4">Movie Not Found</h2>
-        <Link href="/movies" className="text-primary hover:text-white transition">← Back to Movies</Link>
+        <Link href={returnTo("movies")} className="text-primary hover:text-white transition">← Back to Movies</Link>
       </div>
     )
   }
@@ -153,6 +157,7 @@ function MovieView({ id, local }: { id: string; local?: CatalogItem }) {
 
   return (
     <div className="w-full h-full overflow-y-auto bg-[#0a0a0a] text-white p-8 md:p-16">
+      <Link href={returnTo("movies")} className="mb-5 inline-flex items-center gap-2 rounded-full bg-white/10 px-4 py-2 hover:bg-white/20"><ArrowLeft size={16}/> Back to results</Link>
       <div className="max-w-6xl flex flex-col md:flex-row gap-12 items-start mt-4">
         
         {/* Poster - Purple fallback style from screenshot */}

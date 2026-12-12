@@ -1,5 +1,6 @@
 'use client'
 
+import { PictureTools } from './PictureTools'
 import { useEffect, useRef, useState } from 'react'
 import { transcodeLive } from './liveTranscode'
 import styles from './player.module.css'
@@ -14,6 +15,7 @@ export function LiveConverter({ source, channelName, onBack }: {
   const portable = document.documentElement.hasAttribute('data-http-player') || location.protocol === 'file:'
   const [stats, setStats] = useState(portable || new URLSearchParams(location.search).get('stats') === '1')
   return <div className={styles.player}>
+      <PictureTools />
     <Session key={[resolution, audio, attempt].join('-')} source={source} channelName={channelName}
       resolution={resolution} audio={audio} setTracks={setTracks} stats={stats} retry={() => setAttempt(a => a + 1)} />
     <div className={styles.conversionBar}>

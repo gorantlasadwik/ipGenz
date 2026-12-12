@@ -148,3 +148,27 @@ select {
   -ms-overflow-style: none; /* IE and Edge */
   scrollbar-width: none; /* Firefox */
 }
+
+
+.preferences { accent-color:var(--primary) }
+.preferences h3 { margin:1.65rem 0 .5rem; font-weight:700; font-size:1.05rem }
+.preferences label { display:flex; align-items:center; justify-content:space-between; gap:1rem; border-top:1px solid #ffffff12; padding:12px 0; font-size:.925rem; color:#e4e4e7 }
+.preferences input[type=checkbox] { width:1.15rem; height:1.15rem; flex-shrink:0 }
+.preferences input[type=range] { max-width:40% }
+.preferences select,.preferences button { background:#27272a; border-radius:10px; padding:9px; font-size:.875rem; max-width:60% }
+.preferences button:hover { background:#3f3f46 }
+.title-grid { grid-template-columns:repeat(auto-fill,minmax(min(45%,var(--card-width,164px)),1fr)); gap:clamp(12px,1.5vw,24px) }
+.title-tile { min-width:0; transition:transform .22s ease; outline-offset:5px; border-radius:var(--corner,14px) }
+.title-tile > div:first-child { border-radius:var(--corner,14px); transition:box-shadow .24s ease,border-color .24s ease }
+.title-tile img { transition:transform .36s cubic-bezier(.2,.75,.4,1),filter .3s }
+.title-tile:focus-visible { outline:2px solid white }
+.title-tile:is(:hover,:focus-visible) > div:first-child { box-shadow:0 12px 30px #0008,0 0 0 2px var(--primary); border-color:transparent }
+@media(hover:hover) and (prefers-reduced-motion:no-preference) {
+ [data-motion=true] .title-tile:hover { transform:translateY(-5px) }
+ [data-motion=true] .title-tile:hover img { transform:scale(1.065); filter:brightness(1.12) }
+}
+[data-motion=false] :is(.title-tile,.title-tile *),[data-motion=false] main * { transition:none!important; animation:none!important }
+[data-motion=false] .title-tile * { transform:none!important }
+[data-contrast=true] main :is(.text-zinc-400,.text-zinc-500,.text-secondary-foreground,small) { color:#eee }
+[data-labels=false] .card-detail { display:none }
+@media(prefers-reduced-motion:reduce) { .title-tile,.title-tile * { animation:none!important; transition:none!important; transform:none!important } }

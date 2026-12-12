@@ -2,6 +2,7 @@
 
 import { useEffect, useState, useRef } from "react"
 import { Play, Search, ChevronDown, SlidersHorizontal, Plus, X } from "lucide-react"
+import { readView, saveView } from "@/lib/browseState"
 import Link from "next/link"
 import { catalog, matches, type Title } from "@/lib/catalog"
 
@@ -27,78 +28,54 @@ export default function LiveTvPage() {
 
   const [showCategories, setShowCategories] = useState(false)
   const gridContainerRef = useRef<HTMLDivElement>(null)
-  const isFirstLoadRef = useRef(true)
-
-
+  const restore = useRef(0)
   useEffect(() => {
     let current = true
+    const saved = readView("live")
     catalog("live").then(result => {
       if (!current) return
       setIndex(result)
-      const cats = result.categoryList
-      setCategories(cats)
-      // Restore selected category on mount
-      if (typeof window !== 'undefined') {
-        const savedCatId = sessionStorage.getItem('lastActiveLiveCategoryId')
-        if (savedCatId && savedCatId !== 'all') {
-          const found = cats.find(c => c.id === savedCatId)
-          if (found) {
-            setActiveCategory(found)
-          }
-        }
-        const savedQuery = sessionStorage.getItem('liveSearchQuery')
-        if (savedQuery) {
-          setChannelsQuery(savedQuery)
-        }
-      }
+      setCategories(result.categoryList)
+      setActiveCategory(result.categoryList.find(c => c.id === saved.category) || null)
+      setCategoryQuery(saved.categoryQuery)
+      setChannelsQuery(saved.query)
+      setDebouncedChannelsQuery(saved.query)
+      setSortBy(saved.sort)
+      setPageSize(saved.limit)
+      restore.current = saved.top
       setCategoriesLoaded(true)
+      setLoading(false)
     }).catch(() => {
-      if (current) {
-        setLoadError(true)
-        setLoading(false)
-      }
+      if (current) { setLoadError(true); setLoading(false) }
     })
     return () => { current = false }
   }, [])
 
-  // Debounce the search query
   useEffect(() => {
-    if (typeof window !== 'undefined') {
-      sessionStorage.setItem('liveSearchQuery', channelsQuery)
-    }
-    const timer = setTimeout(() => setDebouncedChannelsQuery(channelsQuery), 500)
-    return () => clearTimeout(timer)
-  }, [channelsQuery])
+    if (!categoriesLoaded) return
+    const frame = requestAnimationFrame(() => {
+      if (gridContainerRef.current) gridContainerRef.current.scrollTop = restore.current
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [categoriesLoaded])
 
   useEffect(() => {
     if (!categoriesLoaded) return
-    setLoading(false)
-    if (isFirstLoadRef.current) {
-      isFirstLoadRef.current = false
-      const saved = Number(sessionStorage.getItem("liveChannelsScrollTop"))
-      if (saved > 0) {
-        setPageSize(Math.max(100, Number(sessionStorage.getItem("liveChannelsScrollTopLimit")) || 100))
-        const task = setTimeout(() => { if (gridContainerRef.current) gridContainerRef.current.scrollTop = saved }, 100)
-        return () => clearTimeout(task)
-      }
-    }
-  }, [categoriesLoaded])
+    saveView("live", { query: channelsQuery, categoryQuery, category: activeCategory?.id || "", sort: sortBy, limit: pageSize })
+    const timer = setTimeout(() => setDebouncedChannelsQuery(channelsQuery), 180)
+    return () => clearTimeout(timer)
+  }, [categoriesLoaded, channelsQuery, categoryQuery, activeCategory, sortBy, pageSize])
 
-  const handleSelectCategory = (cat: Category | null) => {
+  const resetPosition = () => {
     setPageSize(100)
+    saveView("live", { top: 0 })
+    if (gridContainerRef.current) gridContainerRef.current.scrollTop = 0
+  }
+  const handleSelectCategory = (cat: Category | null) => {
+    resetPosition()
     setActiveCategory(cat)
-    setChannelsQuery("") // Reset query on category change
-    if (typeof window !== 'undefined') {
-      if (cat) {
-        sessionStorage.setItem('lastActiveLiveCategoryId', cat.id)
-      } else {
-        sessionStorage.setItem('lastActiveLiveCategoryId', 'all')
-      }
-      sessionStorage.setItem('liveChannelsScrollTop', '0')
-    }
-    if (gridContainerRef.current) {
-      gridContainerRef.current.scrollTop = 0
-    }
+    setChannelsQuery("")
+    setDebouncedChannelsQuery("")
   }
 
   const totalChannelsCount = index?.all.length ?? 0
@@ -281,7 +258,7 @@ export default function LiveTvPage() {
               <input
                 type="text"
                 value={channelsQuery}
-                onChange={(e) => setChannelsQuery(e.target.value)}
+                onChange={(e) => { resetPosition(); setChannelsQuery(e.target.value) }}
                 placeholder="Search in this section..."
                 className="w-full bg-zinc-900/90 border border-white/10 rounded-xl py-2 pl-32 pr-4 text-xs text-white placeholder-zinc-500 focus:outline-none focus:border-primary/80 focus:ring-1 focus:ring-primary/80 transition-all font-medium"
               />
@@ -337,23 +314,20 @@ export default function LiveTvPage() {
             </p>
           </div>
         ) : (
-          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
+          <div className="title-grid grid grid-cols-1 sm:grid-cols-2 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
             {processedChannels.slice(0, pageSize).map(channel => (
               <Link 
                 href={`/live/${channel.id}`} 
                 key={channel.id} 
-                className="group block"
+                className="group block title-tile"
                 onClick={() => {
-                  if (typeof window !== 'undefined' && gridContainerRef.current) {
-                    sessionStorage.setItem('liveChannelsScrollTopLimit', String(pageSize))
-                    sessionStorage.setItem('liveChannelsScrollTop', gridContainerRef.current.scrollTop.toString())
-                  }
+                  saveView("live", { top: gridContainerRef.current?.scrollTop || 0, limit: pageSize })
                 }}
               >
                 <div className="bg-surface border border-white/10 rounded-xl overflow-hidden hover:border-white/30 transition-all hover:scale-[1.02] shadow-lg">
                   <div className="h-32 bg-white/5 flex items-center justify-center relative p-4">
                     {channel.logo ? (
-                      <img src={channel.logo} alt={channel.name} className="max-h-24 max-w-full object-contain z-10" />
+                      <img loading="lazy" decoding="async" src={channel.logo} alt={channel.name} className="max-h-24 max-w-full object-contain z-10" />
                     ) : (
                       <h3 className="text-lg font-black text-white/20 z-0 text-center uppercase break-all px-2">{channel.name}</h3>
                     )}

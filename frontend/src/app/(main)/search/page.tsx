@@ -1,7 +1,8 @@
 "use client"
 
-import { useState, useEffect } from "react"
+import { useState, useEffect, useRef } from "react"
 import { Search as SearchIcon, Play, Plus } from "lucide-react"
+import { readView, saveView } from "@/lib/browseState"
 import Link from "next/link"
 import { searchCatalog } from "@/lib/catalog"
 
@@ -10,20 +11,30 @@ export default function SearchPage() {
   const [results, setResults] = useState<{ movies: any[]; series: any[]; channels: any[] }>({ movies: [], series: [], channels: [] })
   const [loading, setLoading] = useState(false)
 
+  const root = useRef<HTMLDivElement>(null)
+  const [ready, setReady] = useState(false)
+  const restore = useRef(true)
   useEffect(() => {
-    if (typeof window !== 'undefined') {
-      const savedQuery = sessionStorage.getItem('globalSearchQuery')
-      if (savedQuery) {
-        setQuery(savedQuery)
+    void Promise.resolve().then(() => {
+      const title = new URLSearchParams(location.search).get('title')
+      if (title) {
+        saveView('search', { top: 0, left: [] })
+        history.replaceState(history.state, '', '/search')
       }
-    }
+      setQuery(title || readView("search").query)
+      setReady(true)
+    })
   }, [])
 
-  useEffect(() => {
-    if (typeof window !== 'undefined') {
-      sessionStorage.setItem('globalSearchQuery', query)
-    }
+  function remember() {
+    const el = root.current
+    if (el) saveView("search", { query, top: el.scrollTop,
+      left: Array.from(el.querySelectorAll<HTMLElement>(".overflow-x-auto"), row => row.scrollLeft) })
+  }
 
+  useEffect(() => {
+    if (!ready) return
+    saveView("search", { query })
     if (query.length < 2) {
       setLoading(false)
       setResults({ movies: [], series: [], channels: [] })
@@ -37,15 +48,28 @@ export default function SearchPage() {
       if (!current) return
       setResults(data)
       setLoading(false)
-    }, 400) // debounce
+    }, restore.current ? 0 : 180)
 
     return () => { current = false; clearTimeout(timer) }
-  }, [query])
+  }, [query, ready])
+
+  useEffect(() => {
+    if (!restore.current || !Object.values(results).some(row => row.length)) return
+    const frame = requestAnimationFrame(() => {
+      const el = root.current
+      if (!el) return
+      const saved = readView("search")
+      el.scrollTop = saved.top
+      el.querySelectorAll<HTMLElement>(".overflow-x-auto").forEach((row, i) => { row.scrollLeft = saved.left[i] || 0 })
+      restore.current = false
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [results])
 
   const hasResults = results.movies.length > 0 || results.series.length > 0 || results.channels.length > 0
 
   return (
-    <div className="w-full h-full overflow-y-auto px-4 sm:px-8 md:px-12 py-6 md:py-10">
+    <div ref={root} className="w-full h-full overflow-y-auto px-4 sm:px-8 md:px-12 py-6 md:py-10">
       <div className="max-w-3xl mb-12 relative group">
         <div className="absolute inset-y-0 left-0 pl-3.5 md:pl-4 flex items-center pointer-events-none">
           <SearchIcon className="h-5 w-5 md:h-6 md:w-6 text-secondary-foreground group-focus-within:text-primary transition-colors" />
@@ -53,7 +77,7 @@ export default function SearchPage() {
         <input
           type="text"
           value={query}
-          onChange={(e) => setQuery(e.target.value)}
+          onChange={(e) => { restore.current = false; saveView("search", { top: 0, left: [] }); setQuery(e.target.value) }}
           placeholder="Search for movies, series, or live channels..."
           className="w-full bg-surface border border-white/10 rounded-full py-3 md:py-4 pl-11 md:pl-14 pr-5 md:pr-6 text-sm md:text-xl text-white placeholder:text-secondary-foreground focus:outline-none focus:border-white/30 focus:ring-1 focus:ring-white/30 transition-all shadow-lg"
         />
@@ -82,7 +106,7 @@ export default function SearchPage() {
               </h2>
               <div className="flex gap-4 overflow-x-auto pb-4 scrollbar-hide">
                 {results.movies.map((movie: any) => (
-                  <Link href={`/movies/${movie.id}`} key={movie.id}
+                  <Link onClick={remember} href={`/movies/${movie.id}?from=search`} key={movie.id}
                     className="flex-none w-40 md:w-48 aspect-[2/3] relative rounded-lg overflow-hidden group cursor-pointer border border-white/5 hover:border-white/20 transition-all hover:scale-105">
                     {movie.poster ? (
                       <div className="absolute inset-0 bg-cover bg-center" style={{ backgroundImage: `url('${movie.poster}')` }} />
@@ -105,7 +129,7 @@ export default function SearchPage() {
               </h2>
               <div className="flex gap-4 overflow-x-auto pb-4 scrollbar-hide">
                 {results.series.map((s: any) => (
-                  <Link href={`/series/${s.id}`} key={s.id}
+                  <Link onClick={remember} href={`/series/${s.id}?from=search`} key={s.id}
                     className="flex-none w-40 md:w-48 aspect-[2/3] relative rounded-lg overflow-hidden group cursor-pointer border border-white/5 hover:border-white/20 transition-all hover:scale-105">
                     {s.poster ? (
                       <div className="absolute inset-0 bg-cover bg-center" style={{ backgroundImage: `url('${s.poster}')` }} />
@@ -128,7 +152,7 @@ export default function SearchPage() {
               </h2>
               <div className="flex gap-4 overflow-x-auto pb-4 scrollbar-hide">
                 {results.channels.map((ch: any) => (
-                  <Link href={`/live/${ch.id}`} key={ch.id}
+                  <Link onClick={remember} href={`/live/${ch.id}?from=search`} key={ch.id}
                     className="flex-none w-64 bg-surface border border-white/10 rounded-xl p-4 hover:border-white/30 transition hover:scale-105 group cursor-pointer">
                     <h3 className="font-bold text-lg">{ch.name}</h3>
                     {ch.category && <p className="text-sm text-secondary-foreground">{ch.category.name}</p>}

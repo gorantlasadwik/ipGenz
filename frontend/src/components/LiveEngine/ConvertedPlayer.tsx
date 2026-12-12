@@ -1,5 +1,6 @@
 'use client'
 
+import { PictureTools } from './PictureTools'
 import { useEffect, useState } from 'react'
 import { mediaConverter } from '@/lib/mediaConversion'
 import styles from './player.module.css'
@@ -68,6 +69,7 @@ export function ConvertedPlayer({ source, file, channelName, onBack }: Props) {
 
   return (
     <div className={styles.player}>
+      <PictureTools />
       {url && !error ? <>
         <video aria-label={channelName} className="h-full w-full object-contain" controls playsInline autoPlay
           onError={() => setError('This browser could not play the converted MP4.')} src={url} />

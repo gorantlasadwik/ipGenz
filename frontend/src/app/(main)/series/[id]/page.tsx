@@ -1,10 +1,12 @@
 "use client"
 
+import { remember, visits, usePreferences } from '@/lib/preferences'
 import { SourcePicker } from "@/components/SourcePicker"
 import type { CatalogItem } from "@/lib/playlists"
 import { useEffect, useState } from "react"
 import { useParams } from "next/navigation"
 import { Play, Heart, Clock, ArrowLeft, Tv } from "lucide-react"
+import { returnTo } from "@/lib/browseState"
 import Link from "next/link"
 import { api, isDemoUser } from "@/lib/api"
 import { VodPlayer } from "@/components/VodPlayer"
@@ -21,6 +23,7 @@ export default function SeriesDetailPage() {
 }
 
 function SeriesView({ id, local }: { id: string; local?: CatalogItem }) {
+  const [prefs, updatePrefs] = usePreferences()
   const [series, setSeries] = useState<any>(null)
   const [loading, setLoading] = useState(true)
   const [activeEpisode, setActiveEpisode] = useState<any>(null)
@@ -29,12 +32,25 @@ function SeriesView({ id, local }: { id: string; local?: CatalogItem }) {
   const [isWatchLater, setIsWatchLater] = useState(false)
   const [isDemo, setIsDemo] = useState(false)
 
+  useEffect(() => { if (activeEpisode && selectedPlayerType) remember("series", id, activeEpisode.id) }, [activeEpisode, selectedPlayerType, id])
+
   useEffect(() => {
     setIsDemo(isDemoUser())
     if (id) {
       const details = local ? Promise.resolve(local) : api.getSeriesById(id)
       details.then(data => {
-        setSeries(data)
+        const seasons = [...(data?.seasons || [])].sort((a, b) => a.seasonNumber - b.seasonNumber)
+          .map(season => ({ ...season, episodes: [...(season.episodes || [])].sort((a, b) => a.episodeNumber - b.episodeNumber) }))
+        setSeries(data && { ...data, seasons })
+        const requested = new URLSearchParams(location.search).get('episode')
+        const episode = requested && seasons.flatMap(s => s.episodes).find(ep => ep.id === requested)
+        if (episode) {
+          setActiveEpisode(episode)
+          setSelectedPlayerType('vod')
+          const url = new URL(location.href)
+          url.searchParams.delete('episode')
+          history.replaceState(history.state, '', url)
+        }
         setLoading(false)
       }).catch(() => setLoading(false))
 
@@ -89,17 +105,21 @@ function SeriesView({ id, local }: { id: string; local?: CatalogItem }) {
     return (
       <div className="flex flex-col items-center justify-center h-full">
         <h2 className="text-2xl font-bold text-white mb-4">Series Not Found</h2>
-        <Link href="/series" className="text-primary hover:text-white transition">← Back to Series</Link>
+        <Link href={returnTo("series")} className="text-primary hover:text-white transition">← Back to Series</Link>
       </div>
     )
   }
 
+  const episodes = series.seasons.flatMap((s: any) => s.episodes)
+  const last = visits().find(v => v.kind === 'series' && v.id === id)?.episode
+  const start = episodes.find((ep: any) => ep.id === last) || episodes[0]
+
   if (activeEpisode && selectedPlayerType === 'vod') {
     return (
       <div className="fixed inset-0 z-50 bg-black flex flex-col justify-center items-center">
-        <LocalMedia source={activeEpisode.streamUrl || api.streamEpisodeUrl(activeEpisode.id)} onClose={() => { setActiveEpisode(null); setSelectedPlayerType(null); }}>
+        <LocalMedia key={activeEpisode.id} source={activeEpisode.streamUrl || api.streamEpisodeUrl(activeEpisode.id)} onClose={() => { setActiveEpisode(null); setSelectedPlayerType(null); }}>
           {url => (
-            <VodPlayer
+            <VodPlayer key={activeEpisode.id}
               src={url}
               rawUrl={url}
               contentType="EPISODE"
@@ -125,7 +145,7 @@ function SeriesView({ id, local }: { id: string; local?: CatalogItem }) {
           <span className="truncate text-sm text-zinc-300">{activeEpisode.title || series.name}</span>
         </div>
         <div className="min-h-0 flex-1">
-          <LocalMedia source={activeEpisode.streamUrl || api.streamEpisodeUrl(activeEpisode.id)}>
+          <LocalMedia key={activeEpisode.id} source={activeEpisode.streamUrl || api.streamEpisodeUrl(activeEpisode.id)}>
             {url => <LiveEngine source={url} channelName={activeEpisode.title || series.name} recording />}
           </LocalMedia>
         </div>
@@ -156,6 +176,7 @@ function SeriesView({ id, local }: { id: string; local?: CatalogItem }) {
 
   return (
     <div className="w-full h-full overflow-y-auto bg-[#0a0a0a] text-white p-8 md:p-16">
+      <Link href={returnTo("series")} className="mb-5 inline-flex items-center gap-2 rounded-full bg-white/10 px-4 py-2 hover:bg-white/20"><ArrowLeft size={16}/> Back to results</Link>
       <div className="max-w-6xl flex flex-col md:flex-row gap-12 items-start mt-4">
         
         {/* Poster - Purple fallback style from screenshot */}
@@ -231,7 +252,15 @@ function SeriesView({ id, local }: { id: string; local?: CatalogItem }) {
 
       {/* Seasons & Episodes */}
       <div className="max-w-6xl mt-16 pt-8 border-t border-white/10">
-        <h2 className="text-2xl font-bold mb-6">Episodes</h2>
+        <div className="flex gap-4 flex-wrap items-center mb-6">
+              <h2 className="text-2xl font-bold mr-auto">Episodes</h2>
+              {start && <button className="flex items-center gap-2 px-5 py-3 rounded-full bg-primary font-bold hover:brightness-125"
+                onClick={() => { updatePrefs({ autoNext: true }); setActiveEpisode(start); setSelectedPlayerType('vod') }}>
+                <Play size={16} fill="currentColor"/> {start.id === last ? 'Resume binge' : 'Binge watch'}</button>}
+              {episodes.length > 1 && <label className="flex items-center gap-2 text-sm">
+                <input type="checkbox" checked={prefs.autoNext} onChange={e => updatePrefs({ autoNext: e.target.checked })}/>
+                Autoplay next</label>}
+            </div>
         
         {(!series.seasons || series.seasons.length === 0) ? (
           <div className="text-zinc-500 py-8">
@@ -253,7 +282,7 @@ function SeriesView({ id, local }: { id: string; local?: CatalogItem }) {
                       className="bg-[#1a1a1a] rounded-lg overflow-hidden border border-white/5 hover:border-white/20 transition group cursor-pointer flex flex-col"
                     >
                       <div className="aspect-video bg-[#2d2546] relative flex-shrink-0">
-                        {ep.backdrop ? (
+                        {!prefs.spoilers && ep.backdrop ? (
                           <div className="absolute inset-0 bg-cover bg-center" style={{ backgroundImage: `url('${ep.backdrop}')` }} />
                         ) : (
                           <div className="absolute inset-0 flex items-center justify-center text-white/20 font-medium">S{season.seasonNumber} E{ep.episodeNumber}</div>
@@ -266,7 +295,7 @@ function SeriesView({ id, local }: { id: string; local?: CatalogItem }) {
                       </div>
                       <div className="p-4 flex flex-col flex-1">
                         <div className="text-xs text-zinc-400 font-medium mb-1">Episode {ep.episodeNumber}</div>
-                        <div className="font-medium text-white line-clamp-2 text-sm leading-snug flex-1">{ep.title || ep.name || `Episode ${ep.episodeNumber}`}</div>
+                        <div className="font-medium text-white line-clamp-2 text-sm leading-snug flex-1">{(!prefs.spoilers && (ep.title || ep.name)) || `Episode ${ep.episodeNumber}`}</div>
                         <div className="mt-3 flex items-center justify-between">
                           {ep.duration ? (
                             <div className="text-xs text-zinc-500">{Math.floor(ep.duration / 60)}m</div>

@@ -1,5 +1,6 @@
 "use client"
 
+import { usePreferences } from "@/lib/preferences"
 import { TopNav } from "@/components/TopNav"
 import { usePathname, useRouter } from "next/navigation"
 import { useEffect } from "react"
@@ -9,6 +10,7 @@ export default function MainLayout({
 }: {
   children: React.ReactNode
 }) {
+  const [prefs] = usePreferences()
   const pathname = usePathname()
   const router = useRouter()
   const isHome = pathname === "/home"
@@ -33,7 +35,9 @@ export default function MainLayout({
   }, [pathname, router]);
 
   return (
-    <div className="flex h-screen bg-black text-white overflow-hidden font-sans">
+    <div data-motion={prefs.motion} data-contrast={prefs.contrast} data-labels={prefs.labels}
+      style={{ '--primary': prefs.accent, '--card-width': prefs.size + 'px', '--corner': prefs.radius + 'px' } as React.CSSProperties}
+      className="flex h-screen bg-black text-white overflow-hidden font-sans">
       <TopNav />
       <main className={`flex-1 w-full h-full overflow-y-auto relative ${!isHome ? 'pt-24' : ''}`}>
         {children}

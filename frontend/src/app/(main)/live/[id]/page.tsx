@@ -1,10 +1,12 @@
 'use client'
 
+import { remember } from '@/lib/preferences'
 import { SourcePicker } from "@/components/SourcePicker"
 import type { CatalogItem } from "@/lib/playlists"
 import { useEffect, useState } from 'react'
 import { useParams } from 'next/navigation'
 import { ArrowLeft, Heart } from 'lucide-react'
+import { returnTo } from "@/lib/browseState"
 import Link from 'next/link'
 import { api } from '@/lib/api'
 import { LocalMedia } from '@/components/LocalMedia'
@@ -38,6 +40,8 @@ function ChannelView({ id, local }: { id: string; local?: CatalogItem }) {
   const [favorite, setFavorite] = useState<string | null>()
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
+
+  useEffect(() => { if (channel) remember("live", channel.id) }, [channel])
 
   useEffect(() => {
     let current = true
@@ -79,7 +83,7 @@ function ChannelView({ id, local }: { id: string; local?: CatalogItem }) {
   return (
     <section className="mx-auto w-full max-w-[1320px] px-3 pb-8 text-white sm:px-8" style={{ fontFamily: 'var(--font-geist-sans), Arial, sans-serif' }}>
       <header className="flex items-center gap-3 py-3 sm:gap-4 sm:py-5">
-        <Link href="/live" aria-label="Back to Live TV" className="rounded-full bg-white/5 p-3 hover:bg-white/15">
+        <Link href={returnTo("live")} aria-label="Back to results" className="rounded-full bg-white/5 p-3 hover:bg-white/15">
           <ArrowLeft size={19} />
         </Link>
         <div className="min-w-0 flex-1">

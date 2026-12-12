@@ -1,5 +1,6 @@
 'use client'
 
+import { returnTo } from "@/lib/browseState"
 import Link from 'next/link'
 import { useEffect, useState, type ReactNode } from 'react'
 import { ArrowLeft, ChevronRight, Layers, Play } from 'lucide-react'
@@ -32,7 +33,7 @@ export function SourcePicker({ kind, id, children }: Props) {
   if (multiple && !chosen) {
     return (
       <section className="mx-auto w-full max-w-xl px-5 py-8 sm:py-14" style={{ fontFamily: 'var(--font-geist-sans), Arial, sans-serif' }}>
-        <Link href={'/' + kind} className="mb-8 inline-flex items-center gap-2 text-sm text-zinc-400 hover:text-white">
+        <Link href={returnTo(kind)} className="mb-8 inline-flex items-center gap-2 text-sm text-zinc-400 hover:text-white">
           <ArrowLeft size={16} />{kind === 'live' ? 'Live TV' : kind === 'movies' ? 'Movies' : 'Series'}
         </Link>
         <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">{title.name}</h1>
