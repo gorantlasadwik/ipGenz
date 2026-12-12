@@ -1,0 +1,87 @@
+import { test } from 'node:test'
+import { strict as assert } from 'node:assert'
+import { findSecureMedia, httpsCandidates, isHls, nativeHls, preferNativeHls, publicPlaylist } from '../src/lib/secureMedia'
+
+const address = 'http://live.example.org:1935/news/main.m3u8'
+const secure = 'https://live.example.org/news/main.m3u8'
+const securePort = 'https://live.example.org:1935/news/main.m3u8'
+
+test('only public, unsigned HLS can also try the default TLS port', () => {
+  assert.deepEqual(httpsCandidates(address, true), [secure, securePort])
+  assert.deepEqual(httpsCandidates(address, false), [securePort])
+  assert.deepEqual(httpsCandidates(address + '?key=x%2Fy', true), [securePort + '?key=x%2Fy'])
+  assert.deepEqual(httpsCandidates('http://example.org:8080/movie.mp4', true), ['https://example.org:8080/movie.mp4'])
+  assert.equal(isHls('https://example.org/play?output=m3u8'), true)
+  assert.equal(isHls('https://example.org/movie.mp4?name=alt.m3u8'), false)
+})
+
+test('no probe or download for unsafe destinations or embedded authority credentials', () => {
+  for (const url of ['bad', 'file:///stream', 'http://localhost/feed', 'http://127.0.0.1/live',
+    'http://172.30.1.2/live', 'http://192.168.1.1/', 'http://[::1]/', 'http://name:password@example.org/live', secure]) {
+    assert.deepEqual(httpsCandidates(url, true), [])
+    assert.equal(publicPlaylist(url, true), undefined)
+  }
+})
+
+test('offline handoff only contains one public channel', () => {
+  assert.equal(publicPlaylist(address, true), '#EXTM3U\n#EXTINF:-1,ipGenz channel\n' + address + '\n')
+  assert.equal(publicPlaylist(address, false), undefined)
+  for (const suffix of ['?token=hidden', '#fragment', '\nhttp://other.example.org/']) {
+    assert.equal(publicPlaylist(address + suffix, true), undefined)
+  }
+})
+
+test('native playback depends on reported HLS and presentation capabilities', () => {
+  const webkit = { canPlayType: () => 'maybe', webkitPresentationMode: 'inline' } as unknown as HTMLVideoElement
+  const noHls = { canPlayType: () => '' } as unknown as HTMLVideoElement
+  assert.equal(nativeHls(noHls), false)
+  assert.equal(preferNativeHls(noHls), false)
+  assert.equal(preferNativeHls(webkit), true)
+  const saved = Object.getOwnPropertyDescriptor(globalThis, 'MediaSource')
+  try {
+    Object.defineProperty(globalThis, 'MediaSource', { value: class {}, configurable: true })
+    assert.equal(preferNativeHls({ canPlayType: () => 'maybe' } as unknown as HTMLVideoElement), false)
+  } finally {
+    if (saved) Object.defineProperty(globalThis, 'MediaSource', saved)
+    else Reflect.deleteProperty(globalThis, 'MediaSource')
+  }
+})
+
+test('only accepts an actual HLS playlist, and does not send credentials or follow redirects', async t => {
+  const calls: string[] = []
+  t.mock.method(globalThis, 'fetch', async (url: string, options: RequestInit) => {
+    calls.push(url)
+    assert.equal(options.credentials, 'omit')
+    assert.equal(options.referrerPolicy, 'no-referrer')
+    assert.equal(options.redirect, 'error')
+    return new Response(url === secure ? '<html>login</html>' : '#EXTM3U\n#EXTINF:10,\n1.ts')
+  })
+  assert.equal(await findSecureMedia(address, true, new AbortController().signal), securePort)
+  assert.deepEqual(calls, [secure, securePort])
+})
+
+test('private file probe requests a range, never downgrades or changes host on failure', async t => {
+  const calls: string[] = []
+  t.mock.method(globalThis, 'fetch', async (url: string, options: RequestInit) => {
+    calls.push(url)
+    assert.equal(new Headers(options.headers).get('Range'), 'bytes=0-1023')
+    return new Response('data', { status: 206, headers: { 'content-type': 'video/mp4' } })
+  })
+  const url = 'http://vod.example.org:8080/path/movie.mp4'
+  const expected = url.replace('http:', 'https:')
+  assert.equal(await findSecureMedia(url, false, new AbortController().signal), expected)
+  assert.deepEqual(calls, [expected])
+})
+
+test('switching channels cancels pending probes and never advances to the next port', async t => {
+  const ctrl = new AbortController()
+  const calls: string[] = []
+  t.mock.method(globalThis, 'fetch', (url: string, options: RequestInit) => new Promise((_, reject) => {
+    calls.push(url)
+    options.signal!.addEventListener('abort', () => reject(new Error('cancelled')))
+  }))
+  const result = findSecureMedia(address, true, ctrl.signal)
+  ctrl.abort()
+  assert.equal(await result, '')
+  assert.deepEqual(calls, [secure])
+})

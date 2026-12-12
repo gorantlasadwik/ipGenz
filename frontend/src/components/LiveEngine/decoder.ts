@@ -24,7 +24,7 @@ interface Renditions {
 
 export interface Decoder {
   on(event: string, listener: () => void): void
-  load(source: string | LiveInput, options: {
+  load(source: string | LiveInput | File, options: {
     isLive: boolean
     ext?: string
     http: { referrerPolicy: ReferrerPolicy }
@@ -40,6 +40,8 @@ export interface Decoder {
     audioFrameRenderCount: number
     videoDecodeErrorPacketCount: number
     videoStutter: number
+    videoPacketQueueLength: number
+    videoEncodeFramerate: number
   }
   getDuration(): bigint
   resume(): Promise<void>
@@ -159,10 +161,10 @@ export async function getDecoder() {
 }
 
 export function createDecoder(Player: Awaited<ReturnType<typeof getDecoder>>, container: HTMLElement,
-  preferred: { audio?: number; captions?: number }, queued = false) {
+  preferred: { audio?: number; captions?: number }, queued = false, software = false) {
   const options: Options = {
     container, wasmBaseUrl: location.origin + '/libmedia/wasm',
-    loop: false, enableWorker: true, enableHardware: true, enableWebCodecs: true,
+    loop: false, enableWorker: true, enableHardware: !software, enableWebCodecs: !software,
     // Ordered live input has its own buffer. The decoder's catch-up mode
     // can crop packets and change playback rate when a batch arrives.
     enableJitterBuffer: !queued, jitterBufferMin: queued ? 5 : 2, jitterBufferMax: 8,

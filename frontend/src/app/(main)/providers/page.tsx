@@ -185,6 +185,9 @@ export default function ProvidersPage() {
         <div>
           <h1 className="text-3xl md:text-4xl font-bold tracking-tight text-white mb-2">My Providers</h1>
           <p className="text-secondary-foreground text-sm md:text-lg">Manage your IPTV subscriptions and playlists.</p>
+          <Link href="/player" className="mt-2 inline-flex text-sm font-semibold underline underline-offset-4">
+            Open a file or stream on this device
+          </Link>
         </div>
         {!isSrk && !isDemo && (
           <button onClick={() => isDemo ? setShowDemoModal(true) : setShowAdd(true)} className="bg-primary text-white px-5 py-2.5 rounded-lg font-bold hover:bg-primary/90 transition flex items-center gap-2 flex-shrink-0">
@@ -247,7 +250,7 @@ export default function ProvidersPage() {
 
               {usesHttp ? (
                 <div className="space-y-3 rounded-xl border border-amber-400/25 bg-amber-400/5 p-4 text-sm text-amber-100">
-                  <p id="http-notice">HTTP sends your login or playlist link to the provider without encryption. For HTTP streams, install the ipGenz Local Player extension in Chrome or Edge.</p>
+                  <p id="http-notice">HTTP sends your login or playlist link to the provider without encryption. ipGenz tries HTTPS playback first. HTTP-only feeds may require the optional desktop extension.</p>
                   <label className="flex cursor-pointer items-center gap-3 font-semibold">
                     <input type="checkbox" className="size-4 shrink-0" checked={allowHttp} aria-describedby="http-notice"
                       onChange={e => setAllowHttp(e.target.checked)} />

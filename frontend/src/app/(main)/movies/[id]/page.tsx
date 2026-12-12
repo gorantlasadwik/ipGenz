@@ -210,7 +210,7 @@ function MovieView({ id, local }: { id: string; local?: CatalogItem }) {
 
           <div className="flex flex-wrap items-center gap-4 mt-2">
             <button 
-              onClick={() => setIsPlaying(local ? 'vod' : 'selection')}
+              onClick={() => setIsPlaying('selection')}
               className="bg-[#e5e5e5] text-black px-6 py-3 rounded-md font-bold text-[15px] hover:bg-white transition flex items-center gap-3"
             >
               <div className="bg-white rounded-full p-1.5 flex items-center justify-center shadow-sm">

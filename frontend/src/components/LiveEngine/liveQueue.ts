@@ -10,6 +10,12 @@ const requestOptions = { cache: 'no-store', credentials: 'omit', referrerPolicy:
 
 function mediaUrl(path: string, base: string) {
   const url = new URL(path, base)
+  // Some upgraded manifests still use absolute HTTP segment addresses.
+  // Upgrade only when they resolve to the same verified HTTPS origin.
+  if (url.protocol === 'http:') {
+    url.protocol = 'https:'
+    if (url.origin !== new URL(base).origin) throw new Error('Insecure media URL')
+  }
   if (url.protocol !== 'https:' || url.username || url.password) throw new Error('Unsupported media URL')
   return url.href
 }
@@ -48,16 +54,38 @@ export function parseIndex(text: string, base: string): Index | undefined {
   if (parts.length) return { parts, target }
 }
 
-async function manifest(url: string, signal: AbortSignal) {
-  const res = await fetch(url, { ...requestOptions, signal: AbortSignal.any([signal, AbortSignal.timeout(10000)]) })
-  if (!res.ok) throw new Error('Manifest unavailable')
-  const text = await res.text()
-  if (!text.startsWith('#EXTM3U') || text.length > 1024 * 1024) throw new Error('Unsupported manifest')
-  return { text, base: res.url || url }
+// Keep the deadline active through body reads, including on browsers
+// without AbortSignal.any() or AbortSignal.timeout().
+async function timed<T>(parent: AbortSignal, ms: number, read: (signal: AbortSignal) => Promise<T>) {
+  if (parent.aborted) throw new DOMException('Cancelled', 'AbortError')
+  const ctrl = new AbortController()
+  const abort = () => ctrl.abort()
+  parent.addEventListener('abort', abort, { once: true })
+  const timer = setTimeout(abort, ms)
+  try {
+    return await read(ctrl.signal)
+  } finally {
+    clearTimeout(timer)
+    parent.removeEventListener('abort', abort)
+  }
 }
 
-async function download(url: string, signal: AbortSignal) {
-  const response = await fetch(url, { ...requestOptions, signal: AbortSignal.any([signal, AbortSignal.timeout(12000)]) })
+function manifest(url: string, parent: AbortSignal) {
+  return timed(parent, 10000, async signal => {
+    const res = await fetch(url, { ...requestOptions, signal })
+    if (!res.ok) throw new Error('Manifest unavailable')
+    const text = await res.text()
+    if (!text.startsWith('#EXTM3U') || text.length > 1024 * 1024) throw new Error('Unsupported manifest')
+    return { text, base: res.url || url }
+  })
+}
+
+function download(url: string, parent: AbortSignal) {
+  return timed(parent, 12000, signal => readSegment(url, signal))
+}
+
+async function readSegment(url: string, signal: AbortSignal) {
+  const response = await fetch(url, { ...requestOptions, signal })
   if (response.status !== 200 || !response.body) throw new Error('Segment missing')
   const reader = response.body.getReader()
   const chunks: Uint8Array[] = []
@@ -115,13 +143,13 @@ export class SegmentQueue {
     this.merge(index)
   }
 
-  get stats() {
+  stats(decoderSeconds = 0) {
     let seconds = 0
     for (let i = this.next; this.jobs.get(i)?.result; i++) {
       const job = this.jobs.get(i)!
       seconds += job.part.duration * (i === this.next ? 1 - this.offset / job.result!.length : 1)
     }
-    return this.delivered + ' segments · ' + seconds.toFixed(1) + 's queued · ' + this.retries + ' fetch retries'
+    return this.delivered + ' segments · ' + (seconds + decoderSeconds).toFixed(1) + 's buffered (est.) · ' + this.retries + ' fetch retries'
   }
 
   get error() { return this.problem }

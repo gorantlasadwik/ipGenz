@@ -7,6 +7,7 @@ import {
   Camera, ArrowLeft, Tv, Info, Check, ChevronRight, Activity 
 } from 'lucide-react'
 import { api } from '@/lib/api'
+import { isHls, preferNativeHls } from '@/lib/secureMedia'
 
 interface VodPlayerProps {
   src: string
@@ -24,8 +25,9 @@ interface VodPlayerProps {
 function getPlaybackType(rawUrl: string | undefined, srcUrl: string | undefined, isTranscoding: boolean) {
   if (isTranscoding) return 'mpegts';
   const url = (rawUrl || srcUrl || '').toLowerCase();
-  if (url.includes('.m3u8') || url.includes('.mpd') || url.includes('/hls/')) {
-    return 'shaka';
+  if (url.includes('.mpd')) return 'shaka'
+  if (isHls(rawUrl || srcUrl || '') || url.includes('.m3u8') || url.includes('/hls/')) {
+    return preferNativeHls(document.createElement('video')) ? 'native' : 'shaka'
   }
   if (url.includes('.ts') || url.includes('/mpegts') || url.includes('/live/') || url.includes('.mpegts')) {
     return 'mpegts';
@@ -124,7 +126,9 @@ export const VodPlayer: React.FC<VodPlayerProps> = ({
 
   // 1. Dynamic script injection for Shaka Player
   useEffect(() => {
-    if (typeof window === 'undefined') return
+    const savedSpeed = localStorage.getItem('vod-playback-speed')
+    if (savedSpeed) setPlaybackSpeed(parseFloat(savedSpeed))
+    if (getPlaybackType(rawUrl, src, false) !== 'shaka') return
 
     const scriptId = 'shaka-player-script'
     let script = document.getElementById(scriptId) as HTMLScriptElement
@@ -140,7 +144,7 @@ export const VodPlayer: React.FC<VodPlayerProps> = ({
       script = document.createElement('script')
       script.id = scriptId
       script.src = 'https://cdnjs.cloudflare.com/ajax/libs/shaka-player/4.3.5/shaka-player.compiled.js'
-      script.onload = initShaka
+      script.addEventListener('load', initShaka)
       document.body.appendChild(script)
     } else {
       if ((window as any).shaka) {
@@ -150,18 +154,8 @@ export const VodPlayer: React.FC<VodPlayerProps> = ({
       }
     }
 
-    // Load user speed preference
-    const savedSpeed = localStorage.getItem('vod-playback-speed')
-    if (savedSpeed) {
-      setPlaybackSpeed(parseFloat(savedSpeed))
-    }
-
-    return () => {
-      if (script) {
-        script.removeEventListener('load', initShaka)
-      }
-    }
-  }, [])
+    return () => script.removeEventListener('load', initShaka)
+  }, [src, rawUrl])
 
   // 2. Autoplay Episode calculation
   useEffect(() => {
@@ -298,6 +292,8 @@ export const VodPlayer: React.FC<VodPlayerProps> = ({
               playPromise.catch((err: any) => console.warn(err))
             }
           }
+        } else if (videoRef.current) {
+          setIsFallback(true)
         }
       }).catch((err) => {
         console.error("Failed to load mpegts.js:", err)
@@ -482,15 +478,15 @@ export const VodPlayer: React.FC<VodPlayerProps> = ({
     }
   }
 
-  const handleFullscreenToggle = () => {
-    if (!containerRef.current) return
-    if (!document.fullscreenElement) {
-      containerRef.current.requestFullscreen().then(() => {
-        setIsFullscreen(true)
-      }).catch(err => console.error(err))
-    } else {
-      document.exitFullscreen()
-      setIsFullscreen(false)
+  const handleFullscreenToggle = async () => {
+    const container = containerRef.current
+    const video = videoRef.current as (HTMLVideoElement & { webkitEnterFullscreen?: () => void }) | null
+    try {
+      if (document.fullscreenElement) await document.exitFullscreen()
+      else if (container?.requestFullscreen && document.fullscreenEnabled) await container.requestFullscreen()
+      else video?.webkitEnterFullscreen?.()
+    } catch {
+      setIsFullscreen(!!document.fullscreenElement)
     }
   }
 

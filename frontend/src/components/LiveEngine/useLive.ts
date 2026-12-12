@@ -4,7 +4,7 @@ import { createDecoder, getDecoder, readMedia, type Decoder, type MediaInfo, typ
 
 type Status = 'loading' | 'live' | 'buffering' | 'reconnecting' | 'stopped' | 'error'
 
-export function useLive(source: string, recording = false) {
+export function useLive(source: string, recording = false, file?: File) {
   const [paused, setPaused] = useState(false)
   const pauseRef = useRef(false)
   const pendingSeek = useRef<Promise<void> | null>(null)
@@ -24,6 +24,15 @@ export function useLive(source: string, recording = false) {
   const [switching, setSwitching] = useState(false)
   const [running, setRunning] = useState(true)
   const [generation, setGeneration] = useState(0)
+  const [software, setSoftware] = useState(false)
+  const [usingSoftware, setUsingSoftware] = useState(false)
+  const resumePosition = useRef(0)
+
+  function switchDecoder() {
+    if (recording) resumePosition.current = Math.round(position * 1000)
+    setSoftware(!usingSoftware)
+    restart()
+  }
 
   function restart() {
     setStatus('loading')
@@ -45,7 +54,9 @@ export function useLive(source: string, recording = false) {
     let useStandard = false
     let forward = 0
     let retries = 0
-    let resumeAt = BigInt(0)
+    let resumeAt = BigInt(resumePosition.current)
+    resumePosition.current = 0
+    let softwareVideo = software
     let stalls = 0
     let jumps = 0
     const showStats = new URLSearchParams(location.search).get('stats') === '1'
@@ -67,7 +78,7 @@ export function useLive(source: string, recording = false) {
       let url: URL
       try {
         url = new URL(source)
-        if (!['http:', 'https:'].includes(url.protocol)) throw new Error()
+        if (!['http:', 'https:'].includes(url.protocol) && !(file && url.protocol === 'blob:')) throw new Error()
       } catch {
         setMessage('This channel needs a direct HTTP or HTTPS media address.')
         setStatus('error')
@@ -106,9 +117,13 @@ export function useLive(source: string, recording = false) {
         mount.remove()
         void player?.destroy().catch(() => {})
       }
-      function fail(message: string, canRetry = true) {
+      function fail(message: string, canRetry = true, decodeFailure = false) {
         if (closed || disposed) return
-        if (ordered) {
+        // A browser decoder may advertise a codec and still reject its
+        // profile at startup. Try the bundled software decoder once.
+        if (decodeFailure && !ready && !softwareVideo && !ordered?.queue.error && canRetry) {
+          softwareVideo = true
+        } else if (ordered) {
           if (ready || ordered.queue.error) {
             canRetry = false
             message = ordered.queue.error || 'Playback was interrupted. Reconnect to join the live feed.'
@@ -128,7 +143,11 @@ export function useLive(source: string, recording = false) {
       const monitor = setInterval(() => {
         if (closed) return
         const now = Date.now()
-        if (pauseRef.current || document.hidden || (ready && player?.isSuspended())) {
+        // AudioContext.resume() may resolve after the decoder's short timeout.
+        // Reconcile the prompt with Chrome even if its running event was missed.
+        const audioSuspended = ready && !!player?.isSuspended()
+        if (ready) setSuspended(audioSuspended)
+        if (pauseRef.current || document.hidden || audioSuspended) {
           progress = now
           previousSample = 0
           return
@@ -138,6 +157,8 @@ export function useLive(source: string, recording = false) {
           if (showStats) {
             const counters = player.getStats()
             const frames = Number(counters.videoFrameRenderCount)
+            const fps = Number(counters.videoEncodeFramerate)
+            const decoderSeconds = fps > 0 ? Number(counters.videoPacketQueueLength) / fps : 0
             if (clock === undefined) initial = Number(current)
             else if (Number(current - clock) < -500) jumps++
             else if (previousSample && Number(current - clock) > now - previousSample + 1000) forward++
@@ -148,12 +169,15 @@ export function useLive(source: string, recording = false) {
             previousFrames = frames
             const wall = started ? (now - started) / 1000 : 0
             setStats([
+              file ? 'Local file' : url.origin === location.origin && url.pathname.startsWith('/__ipgenz_media/')
+                ? 'HTTP extension' : url.protocol === 'https:' ? 'Direct HTTPS' : 'Direct HTTP',
+              softwareVideo ? 'Software video' : 'Auto decode',
               wall.toFixed(1) + 's elapsed', ((Number(current) - initial) / 1000).toFixed(1) + 's media',
               frames + ' video frames', Number(counters.audioFrameRenderCount) + ' audio frames',
               Number(counters.videoFrameDropCount) + ' dropped', Number(counters.videoDropPacketCount) + ' packets skipped',
               Number(counters.videoDecodeErrorPacketCount) + ' decode errors', Number(counters.videoStutter) + ' stutters',
               stalls + ' freezes', jumps + ' backwards jumps', forward + ' forward jumps', retries + ' retries',
-              ...(ordered ? ['Ordered HLS', ordered.queue.stats] : []),
+              ...(ordered ? ['Ordered HLS', ordered.queue.stats(decoderSeconds || 0)] : []),
             ].join(' · '))
           }
           if (recording) {
@@ -181,10 +205,11 @@ export function useLive(source: string, recording = false) {
           if (closed) return
           queuedQuality.current = ordered?.quality
         }
-        const session = createDecoder(Player, mount, preferred.current, !!ordered)
+        const session = createDecoder(Player, mount, preferred.current, !!ordered, softwareVideo)
         player = session
         active.current = session
-        session.on('error', () => fail('Could not play this source. Check the stream, browser access (CORS), and codec support.'))
+        session.on('error', () => fail(file ? 'Unable to decode this file.' :
+          'Could not play this source. Check the stream, browser access (CORS), and codec support.', true, true))
         session.on('timeout', () => fail('The channel timed out.'))
         // The bundled channel checks are finite files. Preserve their timeline
         // even when the full file downloads faster than playback.
@@ -200,7 +225,7 @@ export function useLive(source: string, recording = false) {
         })
         session.on('resume', () => { if (!closed) setSuspended(true) })
         session.on('audioContextRunning', () => { if (!closed) setSuspended(false) })
-        const input = ordered ? asInput(Player.IOLoader.CustomIOLoader, ordered.queue) : url.href
+        const input = file || (ordered ? asInput(Player.IOLoader.CustomIOLoader, ordered.queue) : url.href)
         await session.load(input, {
           isLive: !recording && !sample, ...(!ordered && ext && { ext }), http: { referrerPolicy: 'no-referrer' },
           ioLoaderOptions: { retryCount: 2 },
@@ -229,12 +254,13 @@ export function useLive(source: string, recording = false) {
         session.setSubtitleEnable(showCaptions)
         if (!showCaptions) info.captions.selected = -1
         setMedia(info)
+        setUsingSoftware(softwareVideo)
         progress = Date.now()
         ready = true
         setStatus('live')
       } catch {
-        fail(player ? 'Could not open this stream. Check provider availability, CORS permissions and codec support.'
-          : 'Could not load the local media decoder. Refresh this page.', !!player)
+        fail(player ? file ? 'Unable to decode this file.' : 'Could not open this stream. Check provider availability, CORS permissions and codec support.'
+          : 'Could not load the local media decoder. Refresh this page.', !!player, !!player)
       }
     }
     void start()
@@ -243,7 +269,7 @@ export function useLive(source: string, recording = false) {
       clearTimeout(retry)
       release()
     }
-  }, [source, running, generation, recording])
+  }, [source, running, generation, recording, file, software])
 
   async function togglePause() {
     const player = active.current
@@ -337,5 +363,5 @@ export function useLive(source: string, recording = false) {
     }
   }
 
-  return { stats, paused, togglePause, position, duration, seek, host, status, message, media, switching, select, volume, setVolume, suspended, enableAudio, restart, stop }
+  return { stats, usingSoftware, switchDecoder, paused, togglePause, position, duration, seek, host, status, message, media, switching, select, volume, setVolume, suspended, enableAudio, restart, stop }
 }

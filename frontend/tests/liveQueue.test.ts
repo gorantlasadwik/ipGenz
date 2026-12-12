@@ -7,6 +7,21 @@ const playlist = (seq: number, count: number, suffix = '') =>
   ['#EXTM3U', '#EXT-X-TARGETDURATION:10', '#EXT-X-MEDIA-SEQUENCE:' + seq,
     ...Array.from({ length: count }, (_, i) => '#EXTINF:10,\n' + (seq + i) + '.ts' + suffix)].join('\n')
 const index = (seq: number, count: number) => parseIndex(playlist(seq, count), url)!
+
+test('absolute HTTP segments can use the same secure origin only', () => {
+  const part = (origin: string) => playlist(1, 1).replace('1.ts', origin + '/1.ts')
+  assert.equal(parseIndex(part('http://example.org'), url)?.parts[0].url, 'https://example.org/1.ts')
+  assert.throws(() => parseIndex(part('http://example.org:8080'), url))
+  assert.throws(() => parseIndex(part('http://other.example.org'), url))
+})
+
+test('cancelled live sessions cannot start another manifest request', async t => {
+  const ctrl = new AbortController()
+  ctrl.abort()
+  const request = t.mock.method(globalThis, 'fetch')
+  await assert.rejects(prepareQueue(url, 0, ctrl.signal), { name: 'AbortError' })
+  assert.equal(request.mock.callCount(), 0)
+})
 const id = (key: string) => Number(new URL(key).pathname.slice(1).split('.')[0])
 const chunk = async (queue: SegmentQueue, bytes = 1) => {
   const buffer = new Uint8Array(bytes)
@@ -57,7 +72,7 @@ test('retry a lost segment without advancing and unblock readers on close', asyn
   })
   assert.deepEqual(await chunk(q), [2])
   assert.deepEqual(await chunk(q), [3])
-  assert.match(q.stats, /1 fetch retries/)
+  assert.match(q.stats(), /1 fetch retries/)
   const input = asInput(class {}, q)
   const pending = input.read(new Uint8Array(128))
   await input.stop()

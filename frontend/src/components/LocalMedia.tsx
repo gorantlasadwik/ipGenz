@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Download, MonitorPlay, RotateCw } from 'lucide-react'
 import { LiveEngine } from './LiveEngine'
 import { providerFailure } from '@/lib/provider-failure'
+import { findSecureMedia, httpsCandidates, isHls, nativeHls, publicPlaylist } from '@/lib/secureMedia'
 
 const extension = 'chrome-extension://llgghfochmkhcgkmmpnmkbmpbmmbneck'
 const playerSite = 'https://ip-genz.vercel.app'
@@ -105,13 +106,69 @@ function mediaSession(frame: Window, owner: string, source: URL) {
   }
 }
 
-type Props = { source: string; onClose?: () => void; children: (url: string) => ReactNode }
+type Props = { source: string; directory?: boolean; onClose?: () => void; children: (url: string) => ReactNode }
 
-export function LocalMedia({ source, children, onClose }: Props) {
+export function LocalMedia({ source, children, onClose, directory = false }: Props) {
   if (!/^http:\/\//i.test(source) || typeof window === 'undefined' || location.protocol !== 'https:') {
     return children(source)
   }
-  return <ExtensionMedia key={source} source={source} onClose={onClose}>{children}</ExtensionMedia>
+  return <HttpMedia key={source} source={source} directory={directory} onClose={onClose}>{children}</HttpMedia>
+}
+
+// The extension runs only on explicit request. Normal playback, including
+// upgraded HTTP entries, does not require a service worker or extension.
+function HttpMedia({ source, children, directory = false, onClose }: Props) {
+  const [attempt, setAttempt] = useState(0)
+  const [secure, setSecure] = useState<string>()
+  const [useExtension, setUseExtension] = useState(false)
+  const [deviceIndex, setDeviceIndex] = useState(0)
+  useEffect(() => {
+    const ctrl = new AbortController()
+    void findSecureMedia(source, directory, ctrl.signal).then(result => {
+      if (!ctrl.signal.aborted) setSecure(result)
+    })
+    return () => ctrl.abort()
+  }, [source, directory, attempt])
+
+  const upgrade = httpsCandidates(source, directory)[deviceIndex]
+  const canTryDevice = secure === '' && !!upgrade && (!isHls(source) || nativeHls(document.createElement('video')))
+  const device = useRef<HTMLVideoElement>(null)
+  useEffect(() => {
+    if (!canTryDevice) return
+    const timer = setTimeout(() => {
+      if (device.current && device.current.readyState < 1) setDeviceIndex(i => i + 1)
+    }, 9000)
+    return () => clearTimeout(timer)
+  }, [canTryDevice, upgrade])
+
+  if (secure) return children(secure)
+  if (useExtension) return <ExtensionMedia source={source} onClose={() => setUseExtension(false)}>{children}</ExtensionMedia>
+  const playlist = publicPlaylist(source, directory)
+  const desktopChrome = location.origin === playerSite && /(?:Chrome|Chromium|Edg)\//.test(navigator.userAgent)
+    && !/Android|iPhone|iPad|Mobile/.test(navigator.userAgent)
+  return (
+    <div className="relative flex h-full w-full items-center justify-center bg-black text-white">
+      {onClose && <button onClick={onClose} className="absolute right-3 top-3 z-10 rounded-xl bg-zinc-800 px-4 py-2">Close</button>}
+      {secure === undefined ? <p role="status" className="text-sm text-zinc-300">Checking for a secure stream…</p>
+        : canTryDevice ? <video key={upgrade} ref={device} className="h-full w-full" controls playsInline autoPlay
+          preload="metadata" src={upgrade} onError={() => setDeviceIndex(i => i + 1)} />
+        : <div className="max-h-full max-w-lg overflow-auto px-5 py-4 text-center">
+          <h2 className="text-lg font-semibold">Secure stream unavailable</h2>
+          <p role="status" className="my-3 text-sm leading-5 text-zinc-300">
+            This source uses HTTP. Your browser needs a working HTTPS stream here. Try another source or ask the provider for an HTTPS link.
+          </p>
+          <div className="flex flex-wrap items-center justify-center gap-2 text-sm font-semibold">
+            <button className="rounded-xl bg-white px-4 py-3 text-black" onClick={() => {
+              setSecure(undefined); setDeviceIndex(0); setAttempt(n => n + 1)
+            }}>Retry HTTPS</button>
+            {playlist && <a download="ipgenz-channel.m3u" className="rounded-xl bg-zinc-800 px-4 py-3"
+              href={'data:audio/x-mpegurl;charset=utf-8,' + encodeURIComponent(playlist)}>Download M3U for VLC</a>}
+            {desktopChrome && <button className="rounded-xl bg-zinc-800 px-4 py-3" onClick={() => setUseExtension(true)}>Use optional HTTP extension</button>}
+          </div>
+          {playlist && <p className="mt-3 text-xs text-zinc-400">Open the M3U in a separate player to stream directly over unencrypted HTTP.</p>}
+        </div>}
+    </div>
+  )
 }
 
 function failureText(code: unknown) {

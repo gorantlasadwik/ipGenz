@@ -248,7 +248,7 @@ function SeriesView({ id, local }: { id: string; local?: CatalogItem }) {
                       key={ep.id} 
                       onClick={() => {
                         setActiveEpisode(ep)
-                        if (local) setSelectedPlayerType('vod')
+                        setSelectedPlayerType(null)
                       }}
                       className="bg-[#1a1a1a] rounded-lg overflow-hidden border border-white/5 hover:border-white/20 transition group cursor-pointer flex flex-col"
                     >

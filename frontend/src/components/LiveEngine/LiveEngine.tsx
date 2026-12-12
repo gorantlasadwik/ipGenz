@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
 import { AudioLines, Captions, Check, ChevronLeft, ChevronRight, CircleAlert, Expand, Maximize,
   Minimize, Monitor, PictureInPicture2, Pause, Play, Radio, RotateCw, Settings2, Square, Volume2, VolumeX, X } from 'lucide-react'
 import { useLive } from './useLive'
+import { isHls, nativeHls, preferNativeHls } from '@/lib/secureMedia'
 import type { TrackKind } from './decoder'
 import styles from './player.module.css'
 
@@ -11,8 +12,75 @@ const ratios = ['Fit', 'Zoom', 'Stretch', '16:9', '4:3'] as const
 const titles = { settings: 'Playback', audio: 'Audio', quality: 'Quality', captions: 'Captions', frame: 'Picture size' }
 type Menu = keyof typeof titles
 
-export function LiveEngine({ source, channelName, recording = false }: { source: string; channelName: string; recording?: boolean }) {
-  const live = useLive(source, recording)
+type PlayerProps = { source: string; channelName: string; recording?: boolean; file?: File }
+
+export function LiveEngine(props: PlayerProps) {
+  return <Playback key={props.source} {...props} />
+}
+
+function Playback(props: PlayerProps) {
+  const [capabilities] = useState(() => {
+    if (typeof document === 'undefined') return { advanced: false, preferDevice: false }
+    const advanced = typeof WebAssembly !== 'undefined' && typeof Worker !== 'undefined' &&
+      typeof BigInt !== 'undefined' && typeof ResizeObserver !== 'undefined'
+    const preferDevice = !props.recording && isHls(props.source) && preferNativeHls(document.createElement('video'))
+    return { advanced, preferDevice }
+  })
+  const [device, setDevice] = useState(!capabilities.advanced || capabilities.preferDevice)
+  if (device) return <DevicePlayer {...props} onAdvanced={capabilities.advanced ? () => setDevice(false) : undefined} />
+  return <AdvancedPlayer {...props} onDevice={() => setDevice(true)} />
+}
+
+// Native video keeps the system's inline, fullscreen, audio and caption controls.
+// An explicit engine switch unmounts the previous player before reading any bytes.
+function DevicePlayer({ source, channelName, onAdvanced }: PlayerProps & { onAdvanced?: () => void }) {
+  const ref = useRef<HTMLVideoElement>(null)
+  const [failed, setFailed] = useState(false)
+  const [attempt, setAttempt] = useState(0)
+  useEffect(() => {
+    const video = ref.current!
+    let closed = false
+    let destroy = () => {}
+    const fail = () => { if (!closed) setFailed(true) }
+    video.addEventListener('error', fail)
+    if (!isHls(source) || nativeHls(video)) {
+      video.src = source
+    } else {
+      void import('hls.js').then(({ default: Hls }) => {
+        if (closed) return
+        if (!Hls.isSupported()) return fail()
+        const hls = new Hls({ lowLatencyMode: false, maxLiveSyncPlaybackRate: 1, backBufferLength: 30 })
+        destroy = () => hls.destroy()
+        hls.on(Hls.Events.ERROR, (_, event) => { if (event.fatal) fail() })
+        hls.loadSource(source)
+        hls.attachMedia(video)
+      }).catch(fail)
+    }
+    return () => {
+      closed = true
+      video.removeEventListener('error', fail)
+      destroy()
+      video.pause()
+      video.removeAttribute('src')
+      video.load()
+    }
+  }, [source, attempt])
+
+  return (
+    <div className={styles.player}>
+      <video ref={ref} controls autoPlay playsInline aria-label={channelName} className="h-full w-full object-contain" />
+      {!failed && onAdvanced && <button onClick={onAdvanced} className="absolute right-3 top-3 rounded-full bg-black/70 px-3 py-2 text-xs">Advanced player</button>}
+      {failed && <div className={styles.state} role="status">
+        <p>This browser could not play the stream.</p>
+        <button onClick={() => { setFailed(false); setAttempt(n => n + 1) }}>Retry</button>
+        {onAdvanced && <button onClick={onAdvanced}>Try advanced player</button>}
+      </div>}
+    </div>
+  )
+}
+
+function AdvancedPlayer({ source, channelName, recording = false, onDevice, file }: PlayerProps & { onDevice: () => void }) {
+  const live = useLive(source, recording, file)
   function action() {
     if (status === 'stopped' || status === 'error') live.restart()
     else if (recording) void live.togglePause()
@@ -167,6 +235,7 @@ export function LiveEngine({ source, channelName, recording = false }: { source:
           {stopped ? <>
             {status === 'error' && <><CircleAlert size={26} /><p>{live.message}</p></>}
             <button onClick={live.restart}><Play size={16} fill="currentColor" />{status === 'error' ? 'Try again' : recording ? 'Replay' : 'Play live'}</button>
+            {status === 'error' && <button onClick={onDevice}>Try browser player</button>}
           </> : <><span className={styles.spinner} />
             {status === 'buffering' ? 'Buffering' : status === 'reconnecting' ? 'Reconnecting' : 'Tuning in'}</>}
         </div>
@@ -196,6 +265,9 @@ export function LiveEngine({ source, channelName, recording = false }: { source:
                 <Icon />{titles[kind]}<span>{kind === 'frame' ? ratio : selected(kind)}</span>{!fixed && <ChevronRight />}
               </button>
             })}
+            <button onClick={() => { setMenu(undefined); live.switchDecoder() }}>
+              <Monitor />Video decoder<span>{live.usingSoftware ? 'Software' : 'Auto'}</span><ChevronRight />
+            </button>
             <button onClick={() => { setMenu(undefined); live.restart() }}><RotateCw />Reload stream</button>
             <footer>{[media.video, media.width && media.width + ' × ' + media.height, selected('audio')].filter(Boolean).join(' · ')}</footer>
           </>}
