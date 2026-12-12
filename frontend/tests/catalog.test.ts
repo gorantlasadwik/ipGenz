@@ -154,7 +154,7 @@ test('browse state survives detail navigation within each profile and only permi
 })
 
 
-import { filterSection, sortedSection } from '../src/lib/catalog'
+import { filterSection, sortedSection, filterCategories } from '../src/lib/catalog'
 
 test('All Items search filters on the first letter, prioritizes prefixes and ignores suffixes', () => {
   const entries = file('Public', [
@@ -172,4 +172,10 @@ test('All Items search filters on the first letter, prioritizes prefixes and ign
   const news = index.categoryList.find(cat => cat.name === 'News')!
   assert.equal(filterSection(sortedSection(index, news.id, 'name-desc'), 'd').length, 1)
   assert.equal(filterSection(all, 'nothing here').length, 0)
+})
+
+test('exact categories appear before composite groups and the channel filter stays independent', () => {
+  const names = ['Culture;News', 'News;Public', 'News', 'Music'].map(name => ({ name }))
+  assert.deepEqual(filterCategories(names, ' news ').map(c => c.name), ['News', 'News;Public', 'Culture;News'])
+  assert.deepEqual(filterCategories(names, ''), names)
 })

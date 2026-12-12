@@ -182,6 +182,21 @@ export function filterSection(sorted: Title[], query: string) {
   return starts.concat(rest)
 }
 
+export function filterCategories<T extends { name: string }>(categories: T[], query: string) {
+  const needle = searchable(query)
+  if (!needle) return categories
+  const exact: T[] = []
+  const prefix: T[] = []
+  const contains: T[] = []
+  for (const category of categories) {
+    const label = searchable(category.name)
+    if (label === needle) exact.push(category)
+    else if (label.startsWith(needle)) prefix.push(category)
+    else if (label.includes(needle)) contains.push(category)
+  }
+  return [...exact, ...prefix, ...contains]
+}
+
 export function sortedSection(index: Index | undefined, categoryId: string | undefined, sort: string) {
   if (!index) return []
   const category = categoryId && Array.from(index.categories.values()).find(c => c.id === categoryId)

@@ -103,7 +103,8 @@ function ChannelView({ id, local }: { id: string; local?: CatalogItem }) {
       {channel && (
         <div className="mx-auto aspect-video max-h-[calc(100dvh-13rem)] min-h-48 w-full overflow-hidden rounded-xl bg-black ring-1 ring-white/10 sm:rounded-2xl">
           <LocalMedia source={channel.streamUrl} feed={channel.providerStreamId}>
-            {url => <LiveEngine source={url} channelName={channel.name} />}
+            {url => <LiveEngine source={url} channelName={channel.name}
+              preferBrowserHls={url.startsWith("https:") && channel.providerStreamId?.startsWith("iptv-org:")} />}
           </LocalMedia>
         </div>
       )}

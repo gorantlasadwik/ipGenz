@@ -5,7 +5,7 @@ import { Play, Search, Star, Film, ChevronDown, SlidersHorizontal, Plus, X } fro
 import { readView, saveView } from "@/lib/browseState"
 import Link from "next/link"
 import { ResultCount, SectionSearch } from "@/components/SectionSearch"
-import { catalog, sortedSection, filterSection } from "@/lib/catalog"
+import { catalog, sortedSection, filterSection, filterCategories } from "@/lib/catalog"
 
 interface Category {
   id: string
@@ -83,9 +83,17 @@ export default function MoviesPage() {
   const movies = useMemo(() => sortedSection(index, activeCategory?.id, sortBy), [index, activeCategory, sortBy])
 
   // Filter categories based on search query
-  const filteredCategories = categories.filter(cat =>
-    cat.name.toLowerCase().includes(categoryQuery.toLowerCase())
-  )
+  const filteredCategories = filterCategories(categories, categoryQuery)
+  function findCategory(value: string) {
+    setCategoryQuery(value)
+    if (sidebarRef.current) sidebarRef.current.scrollTop = 0
+  }
+  function chooseFirst(event: React.KeyboardEvent<HTMLInputElement>) {
+    if (event.key === "Enter" && !event.nativeEvent.isComposing && filteredCategories.length) {
+      handleSelectCategory(filteredCategories[0])
+      setShowCategories(false)
+    }
+  }
 
   const processedMovies = useMemo(() => filterSection(movies, moviesQuery), [movies, moviesQuery])
 
@@ -138,7 +146,8 @@ export default function MoviesPage() {
               type="text"
               placeholder="Search categories..."
               value={categoryQuery}
-              onChange={(e) => setCategoryQuery(e.target.value)}
+              onKeyDown={chooseFirst}
+              onChange={e => findCategory(e.target.value)}
               className="w-full bg-zinc-900/80 border border-white/10 rounded-lg pl-9 pr-3 py-2 text-xs text-white placeholder-zinc-500 focus:outline-none focus:border-primary/80 transition-colors"
             />
           </div>
@@ -191,7 +200,8 @@ export default function MoviesPage() {
                 type="text"
                 placeholder="Search categories..."
                 value={categoryQuery}
-                onChange={(e) => setCategoryQuery(e.target.value)}
+                onKeyDown={chooseFirst}
+                onChange={e => findCategory(e.target.value)}
                 className="w-full bg-zinc-900 border border-white/10 rounded-lg pl-9 pr-3 py-2 text-xs text-white focus:outline-none"
               />
             </div>
