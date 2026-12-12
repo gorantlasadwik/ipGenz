@@ -1,3 +1,5 @@
+import { resources } from './playerResources'
+
 type Reply = { id: number; bytes?: Uint8Array<ArrayBuffer>; progress?: number; error?: 'format' | 'limit' }
 type Job = {
   resolve: (bytes: Uint8Array<ArrayBuffer>) => void
@@ -26,7 +28,7 @@ export function mediaConverter(signal: AbortSignal) {
     return new Promise<Uint8Array<ArrayBuffer>>((resolve, reject) => {
       if (stopped || signal.aborted) throw new Error('Conversion stopped')
       if (!worker) {
-        worker = new Worker('/ffmpeg/player-worker.js')
+        worker = resources.conversionWorker()
         worker.onerror = close
         worker.onmessageerror = close
         worker.onmessage = ({ data: result }: MessageEvent<Reply>) => {

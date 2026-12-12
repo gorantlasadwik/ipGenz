@@ -21,6 +21,17 @@ interface Provider {
   _count?: { liveChannels: number; movies: number; series: number }
 }
 
+async function providerList(): Promise<Provider[]> {
+  const [data, files] = await Promise.all([
+    api.getProviders().catch(() => []),
+    localPlaylists().catch(() => []),
+  ])
+  return [...data, ...files.map(file => ({
+    id: file.id, providerName: file.name, providerType: 'Local M3U', status: 'ACTIVE',
+    _count: { liveChannels: file.items.live.length, movies: file.items.movies.length, series: file.items.series.length },
+  }))]
+}
+
 export default function ProvidersPage() {
   const [providers, setProviders] = useState<Provider[]>([])
   const [loading, setLoading] = useState(true)
@@ -40,7 +51,9 @@ export default function ProvidersPage() {
     playlistUrl: "",
   })
   const [syncingProviderId, setSyncingProviderId] = useState<string | null>(null)
-  const [syncProgress, setSyncProgress] = useState<any>(null)
+  const [syncProgress, setSyncProgress] = useState<{
+    status: string; step: string; message: string; totalItems?: number; processedItems?: number
+  } | null>(null)
   const endpoint = form.providerType === "XTREAM" ? form.serverUrl : form.playlistUrl
   const usesHttp = /^http:/i.test(endpoint.trim())
 
@@ -50,29 +63,23 @@ export default function ProvidersPage() {
     setForm(current => ({ ...current, ...change }))
   }
 
-  const loadProviders = async () => {
-    const [data, files] = await Promise.all([
-      api.getProviders().catch(() => []),
-      localPlaylists().catch(() => []),
-    ])
+  const updateProviders = (data: Provider[]) => {
     clearCatalog()
-    setProviders([...data, ...files.map(file => ({
-      id: file.id, providerName: file.name, providerType: 'Local M3U', status: 'ACTIVE',
-      _count: { liveChannels: file.items.live.length, movies: file.items.movies.length, series: file.items.series.length },
-    }))])
+    setProviders(data)
+    setIsDemo(isDemoUser())
+    setIsSrk(localStorage.getItem("isSrk") === "true")
     setLoading(false)
 
     // Automatically capture active syncing process on load
-    const syncing = data.find((p: any) => p.status === "SYNCING")
-    if (syncing && !syncingProviderId) {
-      setSyncingProviderId(syncing.id)
-    }
+    const syncing = data.find(p => p.status === "SYNCING")
+    if (syncing) setSyncingProviderId(current => current || syncing.id)
   }
+  const loadProviders = () => providerList().then(updateProviders)
 
-  useEffect(() => { 
-    setIsDemo(isDemoUser())
-    setIsSrk(localStorage.getItem("isSrk") === "true")
-    loadProviders() 
+  useEffect(() => {
+    let active = true
+    void providerList().then(data => { if (active) updateProviders(data) })
+    return () => { active = false }
   }, [])
 
   useEffect(() => {
@@ -250,7 +257,7 @@ export default function ProvidersPage() {
 
               {usesHttp ? (
                 <div className="space-y-3 rounded-xl border border-amber-400/25 bg-amber-400/5 p-4 text-sm text-amber-100">
-                  <p id="http-notice">HTTP sends your login or playlist link to the provider without encryption. Open the original HTTP stream in a browser tab or check for an HTTPS version.</p>
+                  <p id="http-notice">HTTP sends your login or playlist link to the provider without encryption. Use HTTPS for private subscriptions. The portable ipGenz player supports compatible public HTTP streams.</p>
                   <label className="flex cursor-pointer items-center gap-3 font-semibold">
                     <input type="checkbox" className="size-4 shrink-0" checked={allowHttp} aria-describedby="http-notice"
                       onChange={e => setAllowHttp(e.target.checked)} />
@@ -299,7 +306,7 @@ export default function ProvidersPage() {
                 <div className="w-full bg-white/5 h-1.5 rounded-full overflow-hidden mb-4">
                   <div 
                     className="bg-purple-400 h-full rounded-full transition-all duration-300 ease-out"
-                    style={{ width: `${Math.min(100, (syncProgress.processedItems / (syncProgress.totalItems || 1)) * 100)}%` }}
+                    style={{ width: `${Math.min(100, ((syncProgress.processedItems ?? 0) / (syncProgress.totalItems || 1)) * 100)}%` }}
                   />
                 </div>
 

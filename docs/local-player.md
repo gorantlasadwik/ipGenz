@@ -8,11 +8,16 @@ Live HLS uses the native browser player on compatible WebKit devices. The advanc
 
 ## HTTP sources
 
-For a public channel, select **Play original HTTP**. The browser opens the provider address directly in a new tab. Press Play there if needed. The app makes no HTTPS probes, directory lookups or relay requests for that choice. To return to ipGenz, close the playback tab. For links you enter yourself or links that may contain private details, read the warning and select **Allow this HTTP link** first. This acknowledges that one link inside ipGenz. It does not change a browser permission.
+[Download the portable ipGenz player](https://ip-genz.vercel.app/ipgenz-player.html) once and open the saved HTML file in desktop Chrome. It contains the same LiveEngine, ordered HLS reader, software decoders and FFmpeg worker. The browser reads video directly from the provider. No media relay, local server, extension or settings change is needed for compatible streams.
 
-HTTP allows others on the network to see or modify the stream. The full address, including credentials in paths and queries, may appear in browser history and the address bar. Use this option only for trusted public media. Use a secure provider endpoint for private subscriptions.
+- Choose Malappuram Cable Vision or Malabar Channel Live to try a public HTTP stream. Switching channels keeps the player in the same tab.
+- Paste a media URL, choose Live TV or Movie or episode, and press **Play**. **Open file** accepts local media and M3U channel lists. To bring an unsigned public channel from the website, use **Save channel M3U** there, then **Open file** here. The HTML file contains no login, private playlist or watch history.
+- **Load IPTV-org directory** requests the public channel list only when selected. Some providers restrict direct playback.
+- **Stats** shows elapsed and media time, rendered frames, jumps, stalls and the final scheme of validated MPEG-TS segment responses. Counts include segments fetched ahead of playback. Buffering a few segments adds delay relative to the broadcast.
 
-The new tab uses the browser’s native media player. It has no access to ipGenz decoding, captions, player stats or watch history. Browser support, media format, host headers and HTTPS-only policies can result in a download, a blocked page, or a browser upgrade to HTTPS. Chrome Guest on Windows successfully played the public Malappuram Cable Vision HLS feed over HTTP. Other devices and feeds can behave differently.
+The hosted HTTPS page still has browser [mixed-content restrictions](https://developer.mozilla.org/en-US/docs/Web/Security/Defenses/Mixed_content). **Try direct HTTP here** tests that page's access. Local HTML behavior varies by browser and platform. The portable player was tested in Chrome Guest on Windows with public feeds that permit [cross-origin requests](https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/CORS). HTTP allows others on the network to read or change the stream. Avoid sending credentials over HTTP.
+
+To rebuild, run `npm run build:portable` in `frontend`. It generates `public/ipgenz-player.html`, also included in `npm run build`. Local playback uses libmedia's built-in audio fallback because Chrome can reject AudioWorklet module loads on file origins. The portable build uses single-threaded WASM variants. High resolutions and software decoding can be demanding.
 
 **Check HTTPS options** explicitly checks the same media host for secure playback inside ipGenz. For unsigned public IPTV-org HLS entries it also checks the standard TLS port. For private sources it preserves the original path, query and custom port. The probe omits cookies and rejects redirects. Failed public entries can be matched to the [public stream directory](https://github.com/iptv-org/api#streams) locally by channel and feed ID. The directory does not receive your selected URL or provider credentials.
 

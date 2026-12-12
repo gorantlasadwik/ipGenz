@@ -5,6 +5,12 @@ import { dirname, join } from "node:path";
 
 const nextConfig: NextConfig = {
   reactCompiler: true,
+  async headers() {
+    return [{
+      source: '/ipgenz-player.html',
+      headers: [{ key: 'Content-Disposition', value: 'attachment; filename="ipgenz-player.html"' }],
+    }];
+  },
   async rewrites() {
     return [
       {

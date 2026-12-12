@@ -3,6 +3,7 @@
 # dependencies
 /node_modules
 /public/libmedia/
+/public/ipgenz-player.html
 /public/ffmpeg/ffmpeg-core.js
 /public/ffmpeg/ffmpeg-core.wasm
 /.pnp

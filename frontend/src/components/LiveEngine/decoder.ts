@@ -1,4 +1,5 @@
 import type { LiveInput } from './liveQueue'
+import { resources, type PlayerResources } from '../../lib/playerResources'
 
 // The pinned single-file build ships its worker code and WASM, but no declarations.
 interface Stream {
@@ -68,6 +69,7 @@ interface StreamRef { index: number; disposition: number }
 interface Options {
   container: HTMLElement
   wasmBaseUrl: string
+  getWasm?: PlayerResources['getWasm']
   loop: boolean
   enableWorker: boolean
   enableHardware: boolean
@@ -152,7 +154,7 @@ export async function readMedia(player: Decoder): Promise<MediaInfo> {
 
 export async function getDecoder() {
   // Preserve the vendor's worker URLs and function bodies through both Next bundlers.
-  const runtime = '/libmedia/avplayer.js'
+  const runtime = resources.decoderUrl()
   const library = await import(/* webpackIgnore: true */ /* turbopackIgnore: true */ runtime)
   return library.default as {
     new (options: Options): Decoder
@@ -163,8 +165,10 @@ export async function getDecoder() {
 export function createDecoder(Player: Awaited<ReturnType<typeof getDecoder>>, container: HTMLElement,
   preferred: { audio?: number; captions?: number }, queued = false, software = false) {
   const options: Options = {
-    container, wasmBaseUrl: location.origin + '/libmedia/wasm',
-    loop: false, enableWorker: true, enableHardware: !software, enableWebCodecs: !software,
+    container, wasmBaseUrl: location.origin + '/libmedia/wasm', getWasm: resources.getWasm,
+    // Keep libmedia's playback pipeline in the local document. Its worker
+    // threads can stall while opening a decoder under an opaque file origin.
+    loop: false, enableWorker: location.protocol !== 'file:', enableHardware: !software, enableWebCodecs: !software,
     // Ordered live input has its own buffer. The decoder's catch-up mode
     // can crop packets and change playback rate when a batch arrives.
     enableJitterBuffer: !queued, jitterBufferMin: queued ? 5 : 2, jitterBufferMax: 8,

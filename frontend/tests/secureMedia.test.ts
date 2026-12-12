@@ -1,5 +1,7 @@
 import { test } from 'node:test'
 import { strict as assert } from 'node:assert'
+import { playlistSources, streamAddress } from '../src/portable/sources'
+import { resourceName } from '../src/portable/resources'
 import { originalHttpUrl, directoryAlternatives, tryDirectHttp, findSecureMedia, httpsCandidates, isHls, nativeHls, preferNativeHls, publicPlaylist } from '../src/lib/secureMedia'
 
 const address = 'http://live.example.org:1935/news/main.m3u8'
@@ -116,17 +118,45 @@ test('public alternatives are exact channel and feed matches with no private or 
   assert.deepEqual(directoryAlternatives(entries, 'Example.tv@HD', []), [])
 })
 
-test('native playback preserves the original HTTP port, path and query without any probe', t => {
+test('the portable player preserves the original HTTP port, path and query without any probe', t => {
   const request = t.mock.method(globalThis, 'fetch', async () => { throw new Error('unexpected network request') })
   const original = address + '?format=hls&channel=a%2Fb'
   assert.equal(originalHttpUrl(original)?.href, original)
+  assert.equal(streamAddress(original)?.href, original)
   assert.equal(request.mock.callCount(), 0)
 })
 
-test('a native navigation must point to a validated public HTTP destination', () => {
+test('a direct stream must point to a validated public HTTP destination', () => {
   for (const url of [secure, 'file:///video', 'javascript:alert(1)', 'http://viewer:test@example.org/stream',
     'http://127.1/video', 'http://example.localhost./live', 'http://host.internal:8800/stream',
     'http://trusted.example\\@other.example/path', address + '\n#EXTINF:123']) {
     assert.equal(originalHttpUrl(url), undefined)
+    if (url !== secure) assert.equal(streamAddress(url), undefined)
   }
+})
+
+test('portable player opens the public M3U handoff with its original source', () => {
+  const text = publicPlaylist(address, true)!
+  assert.deepEqual(playlistSources(text), [{ title: 'ipGenz channel', url: address, recording: false }])
+})
+
+test('portable playlist import handles recordings, rejects unsafe URLs and does not rewrite HTTP', () => {
+  const data = ['#EXTM3U', '#EXTINF:-1,Demo', address, '#EXTINF:-1,Repeat', address,
+    '#EXTINF:-1,Movie', 'http://example.org/movie/1.mp4', '#EXTINF:-1,Show S01E02',
+    'http://example.org/series/2.mkv', '#EXTINF:-1,Local', 'http://localhost:8080/live',
+    '#EXTINF:-1,Private', 'https://u:p@example.org/media.ts'].join('\n')
+  assert.deepEqual(playlistSources(data), [
+    { title: 'Demo', url: address, recording: false },
+    { title: 'Movie', url: 'http://example.org/movie/1.mp4', recording: true },
+    { title: 'Show · S1 E2', url: 'http://example.org/series/2.mkv', recording: true },
+  ])
+})
+
+test('portable player maps H.264, audio and audio filters to packaged decoder resources', () => {
+  assert.equal(resourceName('decoder', 27), 'h264')
+  assert.equal(resourceName('decoder', 86017), 'mp3')
+  assert.equal(resourceName('decoder', 86056), 'eac3')
+  assert.equal(resourceName('resampler'), 'resample')
+  assert.equal(resourceName('stretchpitcher'), 'stretchpitch')
+  assert.equal(resourceName('decoder', -1), undefined)
 })

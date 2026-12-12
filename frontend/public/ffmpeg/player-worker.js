@@ -3,8 +3,9 @@
 
 // One worker per playback session. It receives media bytes, never provider
 // addresses, browser credentials or arbitrary command lines.
-importScripts('./ffmpeg-core.js')
-const core = createFFmpegCore()
+// A standalone player embeds the same core and its binary in the worker.
+if (typeof createFFmpegCore === 'undefined') importScripts('./ffmpeg-core.js')
+const core = self.bundledCore || createFFmpegCore()
 const limit = 128 * 1024 * 1024
 let tail = Promise.resolve()
 

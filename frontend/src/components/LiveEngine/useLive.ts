@@ -68,7 +68,7 @@ export function useLive(source: string, recording = false, file?: File) {
     let softwareVideo = software
     let stalls = 0
     let jumps = 0
-    const showStats = new URLSearchParams(location.search).get('stats') === '1'
+    const showStats = location.protocol === 'file:' || new URLSearchParams(location.search).get('stats') === '1'
     let retry: ReturnType<typeof setTimeout>
     let release = () => {}
 
@@ -112,7 +112,8 @@ export function useLive(source: string, recording = false, file?: File) {
       let previousSample = 0
       let previousFrames = 0
       let frozen = false
-      if (showStats) setStats('Starting player · ' + retries + ' retries')
+      let stage = 'Opening decoder'
+      if (showStats) setStats(stage + ' · ' + retries + ' retries')
       let ready = false
       release = () => {
         if (closed) return
@@ -151,6 +152,9 @@ export function useLive(source: string, recording = false, file?: File) {
       const monitor = setInterval(() => {
         if (closed) return
         const now = Date.now()
+        if (!ready && showStats) {
+          setStats([stage, retries + ' retries', ordered?.queue.stats(), ordered?.queue.error].filter(Boolean).join(' · '))
+        }
         // AudioContext.resume() may resolve after the decoder's short timeout.
         // Reconcile the prompt with Chrome even if its running event was missed.
         const audioSuspended = ready && !!player?.isSuspended()
@@ -207,6 +211,7 @@ export function useLive(source: string, recording = false, file?: File) {
       try {
         const Player = await getDecoder()
         if (closed) return
+        stage = 'Reading playlist'
         const format = url.searchParams.get('output')?.toLowerCase()
         const ext = format === 'm3u8' || format === 'hls' ? 'm3u8' : undefined
         if (!recording && !useStandard && Player.IOLoader?.CustomIOLoader && (ext || /\.m3u8$/i.test(url.pathname))) {
@@ -217,6 +222,7 @@ export function useLive(source: string, recording = false, file?: File) {
           setOrderedAudio(!!ordered)
           queuedQuality.current = ordered?.quality
         }
+        stage = 'Starting decoder'
         const session = createDecoder(Player, mount, preferred.current, !!ordered, softwareVideo)
         player = session
         active.current = session
@@ -238,11 +244,13 @@ export function useLive(source: string, recording = false, file?: File) {
         session.on('resume', () => { if (!closed) setSuspended(true) })
         session.on('audioContextRunning', () => { if (!closed) setSuspended(false) })
         const input = file || (ordered ? asInput(Player.IOLoader.CustomIOLoader, ordered.queue) : url.href)
+        stage = 'Reading media'
         await session.load(input, {
           isLive: !recording && !sample, ...(!ordered && ext && { ext }), http: { referrerPolicy: 'no-referrer' },
           ioLoaderOptions: { retryCount: 2 },
         })
         if (closed) return
+        stage = 'Starting playback'
         await session.play()
         if (closed) return
         if (recording && resumeAt > 0) {
@@ -259,6 +267,7 @@ export function useLive(source: string, recording = false, file?: File) {
           if (!closed && mount.clientWidth) session.resize(mount.clientWidth, mount.clientHeight)
         })
         observer.observe(mount)
+        stage = 'Reading tracks'
         const info = await readMedia(session)
         if (closed) return
         if (ordered) info.quality = ordered.quality

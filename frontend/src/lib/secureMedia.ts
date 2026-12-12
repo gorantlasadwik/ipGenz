@@ -7,8 +7,7 @@ export function isHls(source: string) {
   } catch { return false }
 }
 
-// Validate once before offering a top-level navigation. Never construct a
-// third-party redirect URL or put media links in ipGenz query parameters.
+// Validate HTTP sources before direct playback or public playlist export.
 export function originalHttpUrl(source: string) {
   try {
     if (!/^http:\/\//i.test(source) || /[\\\r\n\t]/.test(source)) return
