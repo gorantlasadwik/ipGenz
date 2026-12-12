@@ -62,7 +62,10 @@ export function WatchParties() {
     try { await navigator.clipboard.writeText(link); message('Link copied') } catch { message(link) }
   }
   return <section className="parties" id="parties" ref={root}>
-    <h2><UsersRound size={24}/> Global watch parties</h2>
+    <div className="flex flex-wrap items-center gap-2">
+      <h2><UsersRound size={24}/> Global watch parties</h2>
+      <a href="/party" className="rounded-full border border-white/20 bg-white/5 py-2 px-4 text-sm font-semibold hover:bg-white/15">Create or join a private room →</a>
+    </div>
     <p>Join a public broadcast together. Each device follows its own live edge. Only counts and reactions are shared.</p>
     {error && <p role="status">Attendance is unavailable. You can still watch the public feed.</p>}
     {active ? <div className="broadcast">

@@ -2,7 +2,7 @@
 
 import Link from 'next/link'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { ArrowRight, ChevronLeft, ChevronRight, Clapperboard, Play, Radio, Search, SlidersHorizontal } from 'lucide-react'
+import { ArrowRight, ChevronLeft, ChevronRight, Clapperboard, Play, Radio, Search, SlidersHorizontal, UsersRound } from 'lucide-react'
 import { WatchParties } from '@/components/WatchParties'
 import { api } from '@/lib/api'
 import { addPublicTV } from '@/lib/account'
@@ -166,6 +166,7 @@ export default function Home() {
             {hero ? <Play fill="currentColor" size={19}/> : empty ? <Radio size={19}/> : <Search size={19}/>}
             {hero ? resume ? 'Resume' : hero.live ? 'Tune in' : 'Open title' : empty ? 'Add provider' : 'Explore library'}
           </Link>
+          <Link href="/party"><UsersRound size={18}/> Create room</Link>
           <Link href="/settings"><SlidersHorizontal size={17}/> Customize</Link>
         </div>
       </div>

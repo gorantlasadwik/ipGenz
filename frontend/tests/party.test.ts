@@ -1,0 +1,61 @@
+import { test } from 'node:test'
+import { strict as assert } from 'node:assert'
+import { encodePacket, decodePacket, isSession, type Packet } from '../src/lib/partySignal'
+import { adjust, budget, cameraSize, cap, Monitor } from '../src/lib/partyQuality'
+
+const example: Packet = {
+  room: crypto.randomUUID(), seat: crypto.randomUUID(), name: 'Mira', title: 'Movie 🍿', type: 'offer',
+  sdp: 'v=0\r\nm=audio 9\r\nm=video 9\r\nm=video 9\r\nm=audio 9\r\nm=application 9\r\n',
+}
+test('private invitations round-trip through a URL fragment or pasted code', async () => {
+  const code = await encodePacket(example)
+  assert.match(code, /^ipg1\.[a-zA-Z0-9_-]+$/)
+  assert.deepEqual(await decodePacket('https://example.org/party#' + code,'offer'), example)
+  assert.deepEqual(await decodePacket(code,'offer'), example)
+  await assert.rejects(decodePacket(code,'answer'))
+  await assert.rejects(decodePacket('ipg1.' + 'a'.repeat(30000),'offer'))
+  await assert.rejects(decodePacket(await encodePacket({ ...example, name: 'a'.repeat(60100) }), 'offer'))
+  assert.equal(isSession(example.sdp + 'm=video 9\r\n'), false)
+})
+test('camera yields bandwidth to the movie and keeps speech distinct', () => {
+  assert.equal(budget(1, 0, false).maxBitrate, 128000)
+  assert.equal(budget(1, 0, true).maxBitrate, 78000)
+  assert.equal(budget(1, 2, true).maxBitrate, 42000)
+  assert.deepEqual(cameraSize(2).frameRate, { ideal: 6, max: 6 })
+  for (const level of [0,1,2]) {
+    assert.ok(budget(2, level, true).maxBitrate > 10 * budget(1, level, true).maxBitrate)
+    assert.equal(budget(0, level, true).maxBitrate, 28000)
+  }
+})
+test('quality reacts quickly to congestion but needs sustained recovery', () => {
+  let q = adjust({level:0,good:0}, {loss:2.5,jitter:12})
+  assert.equal(q.level, 1)
+  q = adjust(q, {loss:0,jitter:70})
+  assert.equal(q.level, 2)
+  for (let i=0;i<4;i++) q = adjust(q, {loss:0,jitter:5})
+  assert.equal(q.level, 2)
+  assert.equal(adjust(q,{loss:0,jitter:5}).level,1)
+  assert.equal(adjust(q,{loss:1,jitter:5}).good,0)
+})
+test('loss uses packet deltas and ignores duplicates and reset counters', () => {
+  const monitor = new Monitor()
+  const read = (n: number, lost: number) => monitor.sample(new Map([['v', { id:'v',type:'inbound-rtp',
+    packetsReceived:n, packetsLost:lost, jitter:.015 }]]) as unknown as RTCStatsReport)
+  assert.equal(read(400, 8), undefined)
+  assert.deepEqual(read(497, 11), { loss:3, jitter:15 })
+  assert.equal(read(497, 11), undefined)
+  assert.equal(read(4, 0), undefined)
+  assert.deepEqual(read(50, -1), { loss:0, jitter:15 })
+})
+test('unsupported sender parameters fall back to a simple bitrate cap', async () => {
+  const attempts: unknown[] = []
+  const sender = {
+    getParameters: () => ({ encodings: [{}] }),
+    setParameters: async (params: RTCRtpSendParameters) => {
+      attempts.push(params.encodings[0])
+      if (attempts.length === 1) throw Error()
+    },
+  } as unknown as RTCRtpSender
+  assert.equal(await cap(sender, 1, 1, false), true)
+  assert.deepEqual(attempts, [{maxBitrate:78000, maxFramerate:9, scaleResolutionDownBy:1.5},{maxBitrate:78000}])
+})

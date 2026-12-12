@@ -1,5 +1,6 @@
 'use client'
 
+import { UsersRound } from "lucide-react"
 import { remember } from '@/lib/preferences'
 import { SourcePicker } from "@/components/SourcePicker"
 import type { CatalogItem } from "@/lib/playlists"
@@ -92,6 +93,8 @@ function ChannelView({ id, local }: { id: string; local?: CatalogItem }) {
             {channel === undefined ? 'Opening channel…' : channel?.name || 'Channel unavailable'}
           </h1>
         </div>
+        <a href="/party" target="_blank" rel="noopener noreferrer" aria-label="Watch with friends in a new tab"
+          title="Watch with friends" className="rounded-full bg-white/5 p-3 hover:bg-white/15"><UsersRound size={19}/></a>
         {channel && favorite !== undefined && (
           <button aria-label={favorite ? 'Remove from favorites' : 'Add to favorites'} aria-pressed={!!favorite}
             disabled={saving} onClick={toggleFavorite} className="rounded-full bg-white/5 p-3 hover:bg-white/15 disabled:opacity-50">

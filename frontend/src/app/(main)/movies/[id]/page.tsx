@@ -1,5 +1,6 @@
 "use client"
 
+import { UsersRound } from "lucide-react"
 import { remember } from '@/lib/preferences'
 import { SourcePicker } from "@/components/SourcePicker"
 import type { CatalogItem } from "@/lib/playlists"
@@ -224,6 +225,9 @@ function MovieView({ id, local }: { id: string; local?: CatalogItem }) {
               Play
             </button>
 
+            <a href="/party" target="_blank" rel="noopener noreferrer" title="Open a room in a new tab and share this tab"
+                className="inline-flex items-center gap-2 rounded-full bg-white/10 px-5 py-3 text-sm font-semibold hover:bg-white/20">
+                <UsersRound size={17}/> Watch with friends ↗</a>
             {!local && <button
               onClick={handleFavoriteToggle}
               disabled={isDemo}

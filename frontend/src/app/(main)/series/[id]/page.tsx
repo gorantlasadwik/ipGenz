@@ -1,5 +1,6 @@
 "use client"
 
+import { UsersRound } from "lucide-react"
 import { remember, visits, usePreferences } from '@/lib/preferences'
 import { SourcePicker } from "@/components/SourcePicker"
 import type { CatalogItem } from "@/lib/playlists"
@@ -254,6 +255,9 @@ function SeriesView({ id, local }: { id: string; local?: CatalogItem }) {
       <div className="max-w-6xl mt-16 pt-8 border-t border-white/10">
         <div className="flex gap-4 flex-wrap items-center mb-6">
               <h2 className="text-2xl font-bold mr-auto">Episodes</h2>
+              <a href="/party" target="_blank" rel="noopener noreferrer" title="Open a room in a new tab and share this tab"
+                className="inline-flex items-center gap-2 rounded-full bg-white/10 px-5 py-3 text-sm font-semibold hover:bg-white/20">
+                <UsersRound size={17}/> Watch with friends ↗</a>
               {start && <button className="flex items-center gap-2 px-5 py-3 rounded-full bg-primary font-bold hover:brightness-125"
                 onClick={() => { updatePrefs({ autoNext: true }); setActiveEpisode(start); setSelectedPlayerType('vod') }}>
                 <Play size={16} fill="currentColor"/> {start.id === last ? 'Resume binge' : 'Binge watch'}</button>}

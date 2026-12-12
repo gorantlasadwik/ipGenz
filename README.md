@@ -58,7 +58,23 @@ Browser security, cross-origin permissions, codec support, CPU speed and bandwid
 - **Picture.** Fit preserves the frame. Fill crops to the screen. Stretch uses both dimensions. Select a fixed 16:9, 4:3 or 21:9 shape, adjust horizontal and vertical size independently from 75% to 225%, or choose fullscreen. Auto crop analyzes small frame samples for consistent black margins. Dark scenes, captions, protected content or a browser that blocks pixel reads can prevent detection. Manual sizing remains available. Settings are local to each origin.
 - **Preferences.** Choose card width, corners, accent color, hover motion, detail labels, contrast, visible shelves, autoplay, countdown length, spoiler hiding and schedule country in [Settings](https://ip-genz.vercel.app/settings). Disable or clear local title activity independently of account progress.
 
-### Watch together and explore
+### Private rooms with voice and video
+
+Open [Create room](https://ip-genz.vercel.app/party) from Home, or **Watch with friends** on a movie, series or channel. The private room is a static HTTPS page. It needs no ipGenz account, room API, signaling service, STUN, TURN or media relay. Everyone connects to everyone else over WebRTC. Rooms are limited to four people including the host to keep outgoing video bandwidth manageable.
+
+1. Enter your display name and room name. Select **Create private room**.
+2. Choose **Invite a friend**. Send the link privately to one person. They open it, choose **Make reply code**, and send the code back. If the link is truncated, paste the full link into **Join a friend**.
+3. Paste their reply and choose **Connect friend**. Repeat with a fresh invitation for each person. Keep the room tab open. The host can remove a guest or end the room.
+4. Turn on **Mic** or **Camera** only when ready. Everyone in the room, including newly connected friends, receives active tracks. Headphones reduce echo.
+5. To binge from the library, play a series in a separate tab with autoplay enabled. In the room, choose **Share tab or screen**, select only the player tab and include tab audio. The presenter controls playback. To play local episodes, choose **Share videos** and select several compatible files. They play in natural filename order with an optional autoplay queue. The room sends the playing tracks, never the files, playlist URLs or login details.
+
+**Privacy and network limits.** Exchange codes only with trusted people. Invitations carry session descriptions in a URL fragment. They can contain network addresses. The room removes the fragment on opening and keeps state in memory. A refresh ends the session. Screens can expose notifications, other tabs and private information. Only share content you are permitted to show. A screen picker, tab audio, and capture of a playing video depend on browser and platform. Protected video may appear blank.
+
+The direct-only configuration works best on the same local network. NAT, network isolation and firewalls can block connections between friends. No automatic relay fallback is enabled. See [MDN on direct ICE connections](https://developer.mozilla.org/en-US/docs/Web/API/RTCPeerConnection/RTCPeerConnection#iceservers) and [screen capture availability](https://developer.mozilla.org/en-US/docs/Web/API/MediaDevices/getDisplayMedia).
+
+**Call quality.** WebRTC encodes and decodes live audio and video on the participants’ devices. The camera requests 320 × 180, up to 12 fps. Its per-peer target ceiling is 128 kb/s, lowered to 78 kb/s during a presentation and 42 kb/s at the lowest tier. The presentation has its own video and audio tracks. The player samples received packet loss and jitter every four seconds. Congestion can lower the outgoing rate after one interval. Recovery takes five healthy intervals per step. If [sender controls](https://developer.mozilla.org/en-US/docs/Web/API/RTCRtpSender/setParameters) are unsupported, the app tries a simpler bitrate limit and then camera capture constraints. Browser limits, retransmissions, hardware and upstream capacity affect results. No connection is guaranteed lossless.
+
+### Public broadcasts and trending shows
 
 The [dashboard](https://ip-genz.vercel.app/home) offers three public DW broadcasts. Join a room, share its link, react and leave. The client plays the broadcaster's video directly. The API exchanges attendance and reactions only. Viewers follow their own live edge, so devices can be a few seconds apart. Counts represent active accounts in a room on the current API instance. They expire after 45 seconds without a heartbeat and reset on restart. The most attended active room is marked trending. This measures ipGenz room activity, not worldwide channel ratings.
 
@@ -994,6 +1010,7 @@ Run these commands from `frontend` with Node.js 22 or 24.
 npm ci
 npm run test:player
 npm run test:catalog
+npm run test:party
 npm run build:http
 node scripts/media-inventory.mjs
 npm run build
