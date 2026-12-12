@@ -4,8 +4,9 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Download, MonitorPlay, RotateCw } from 'lucide-react'
 import { LiveEngine } from './LiveEngine'
 import { PlayerSwitch } from './PlayerSwitch'
+import { HttpOptions } from './HttpOptions'
 import { providerFailure } from '@/lib/provider-failure'
-import { publicPlayerLink } from '@/lib/httpPlayer'
+import { publicHttpStream, publicPlayerLink } from '@/lib/httpPlayer'
 import { checkDirectoryStream, findDirectoryAlternatives, findSecureMedia, httpsCandidates, isHls, nativeHls, originalHttpUrl, publicPlaylist, tryDirectHttp } from '@/lib/secureMedia'
 
 const extension = 'chrome-extension://llgghfochmkhcgkmmpnmkbmpbmmbneck'
@@ -119,13 +120,14 @@ export function LocalMedia({ source, children, onClose, feed }: Props) {
 
 // Keep the portable file independent of the user's account and stream URL.
 // Only an unsigned public directory entry can be saved as a playlist.
-function HttpChoice({ source, feed, onClose, check }: {
+function HttpChoice({ source, feed, onClose, check, connect, native }: {
   source: string; feed: string; onClose?: () => void; check: (direct: boolean) => void
+  connect?: () => void; native?: () => void
 }) {
   const url = originalHttpUrl(source)
-  const playlist = publicPlaylist(source, feed.startsWith('iptv-org:'))
   const web = publicPlayerLink(process.env.NEXT_PUBLIC_HTTP_PLAYER_ORIGIN, source, feed)
   const [ask, setAsk] = useState(!!web && !!url)
+  const options = <HttpOptions source={source} directory={feed.startsWith('iptv-org:')} check={check} connect={connect} native={native} />
   const button = "inline-flex items-center justify-center gap-2 rounded-xl bg-primary px-5 py-3 text-sm font-bold hover:brightness-110"
   return (
     <div className="relative flex h-full w-full items-center justify-center bg-zinc-950 text-white">
@@ -135,31 +137,16 @@ function HttpChoice({ source, feed, onClose, check }: {
           <p className="mb-2 truncate text-xs font-semibold text-zinc-400">{url.host}</p>
           <h2 className="mb-2 text-lg font-semibold sm:text-2xl">Play HTTP with ipGenz</h2>
           <p className="mb-4 text-sm leading-5 text-zinc-300">
-            {web ? (web.includes('#') ? 'Continue in this tab with the public HTTP player. Only the public channel ID goes with you.' :
-              'Open the public HTTP player in this tab. For privacy, this stream address stays here. Choose a public channel there.') :
+            {web ? 'Open the public HTTP player on Surge in this tab, or choose a different playback option below.' :
               'Most browsers block HTTP on this HTTPS page. You can check for a secure source or use the portable player.'}
           </p>
           <p className="mb-3 text-xs leading-5 text-amber-200">HTTP traffic can be read or changed on the network. Use public streams only.</p>
           {web && <button type="button" onClick={() => setAsk(true)} className={button}>
             <MonitorPlay size={17} />Open HTTP player
           </button>}
-          {web && ask && <PlayerSwitch destination={web} source={source} onStay={() => setAsk(false)} />}
-          <details className="mt-3">
-            <summary className="cursor-pointer text-sm text-zinc-300">Portable player options</summary>
-            <div className="mt-3 flex flex-wrap justify-center gap-2">
-              <a download="ipgenz-player.html" href="/ipgenz-player.html" className={button}>
-                <Download size={16} />Download ipGenz player
-              </a>
-              {playlist && <a className="rounded-xl bg-white/10 px-4 py-3 text-sm font-semibold hover:bg-white/20"
-                download="ipgenz-channel.m3u" href={'data:audio/x-mpegurl;charset=utf-8,' + encodeURIComponent(playlist)}>Save channel M3U</a>}
-            </div>
-            <p className="mt-3 text-xs text-zinc-400">About 25 MB · No installation · Requires browser and provider support</p>
-          </details>
-          <div className="mt-2 flex flex-wrap justify-center gap-2">
-            <button className="p-2 text-xs text-zinc-300 underline underline-offset-4" onClick={() => check(true)}>Try direct HTTP here</button>
-            <button className="rounded-xl bg-white/10 px-4 py-3 text-sm font-semibold hover:bg-white/20"
-              onClick={() => check(false)}>Check HTTPS options</button>
-          </div>
+          {web && ask ? <PlayerSwitch destination={web} source={source} onStay={() => setAsk(false)}>
+            {options}
+          </PlayerSwitch> : options}
         </>}
       </div>
     </div>
@@ -176,11 +163,10 @@ function HttpMedia({ source, children, feed = '', onClose }: Props) {
   const [playable, setPlayable] = useState<string>()
   const [direct, setDirect] = useState(false)
   const [useExtension, setUseExtension] = useState(false)
+  const [nativeOnly, setNativeOnly] = useState<'off' | 'play' | 'failed'>('off')
   const [deviceIndex, setDeviceIndex] = useState(0)
   useEffect(() => {
-    // Keep the original link available immediately, even if the provider
-    // has an HTTPS mirror. Do not probe, substitute or contact a directory
-    // until the viewer chooses an inline playback option.
+    // Only probe the provider when the viewer chooses inline playback.
     if (!attempt) return
     const ctrl = new AbortController()
     async function resolve() {
@@ -221,7 +207,18 @@ function HttpMedia({ source, children, feed = '', onClose }: Props) {
     return () => clearTimeout(timer)
   }, [canTryDevice, upgrade])
 
-  if (!attempt) return <HttpChoice source={source} feed={feed} check={retry} onClose={onClose} />
+  const desktopChrome = location.origin === playerSite && /(?:Chrome|Chromium|Edg)\//.test(navigator.userAgent)
+    && !/Android|iPhone|iPad|Mobile/.test(navigator.userAgent)
+  if (useExtension) return <ExtensionMedia source={source} onClose={() => setUseExtension(false)}>{children}</ExtensionMedia>
+  if (nativeOnly !== 'off') return <div className="relative flex h-full w-full items-center justify-center bg-black">
+    {nativeOnly === 'play' ? <video className="h-full w-full" controls playsInline autoPlay preload="metadata" src={source}
+      onError={() => setNativeOnly('failed')} /> :
+      <p role="alert" className="px-6 text-center text-sm text-white">Your browser couldn’t play this stream directly. Choose another playback option.</p>}
+    <button className="absolute right-3 top-3 rounded-lg bg-zinc-800 px-4 py-2 text-sm text-white"
+      onClick={() => setNativeOnly('off')}>Playback options</button>
+  </div>
+  if (!attempt) return <HttpChoice source={source} feed={feed} check={retry} onClose={onClose}
+    connect={desktopChrome ? () => setUseExtension(true) : undefined} native={() => setNativeOnly('play')} />
 
   if (playable && alternatives.includes(playable)) {
     return <div className="flex h-full w-full flex-col bg-black">
@@ -236,11 +233,7 @@ function HttpMedia({ source, children, feed = '', onClose }: Props) {
     </div>
   }
   if (playable) return children(playable)
-  if (useExtension) return <ExtensionMedia source={source} onClose={() => setUseExtension(false)}>{children}</ExtensionMedia>
-  const playlist = publicPlaylist(source, directory)
-  const desktopChrome = new URLSearchParams(location.search).get('legacyExtension') === '1'
-    && location.origin === playerSite && /(?:Chrome|Chromium|Edg)\//.test(navigator.userAgent)
-    && !/Android|iPhone|iPad|Mobile/.test(navigator.userAgent)
+  const playlist = publicHttpStream(source) && publicPlaylist(source, directory)
   return (
     <div className="relative flex h-full w-full items-center justify-center bg-black text-white">
       {onClose && <button onClick={onClose} className="absolute right-3 top-3 z-10 rounded-xl bg-zinc-800 px-4 py-2">Close</button>}
@@ -258,7 +251,7 @@ function HttpMedia({ source, children, feed = '', onClose }: Props) {
               className="max-w-full truncate rounded-xl bg-zinc-800 px-4 py-3">HTTPS {i + 1} · {new URL(alternative).hostname}</button>)}
             <button className="rounded-xl bg-white px-4 py-3 text-black" onClick={() => {
               setPlayable(undefined); setAlternatives([]); setAttempt(0)
-            }}>Back to original stream</button>
+            }}>All playback options</button>
             {!direct && candidates.length > 0 && <button className="rounded-xl bg-zinc-800 px-4 py-3" onClick={() => retry(true)}>Try direct HTTP here</button>}
             <button className="rounded-xl bg-zinc-800 px-4 py-3" onClick={() => retry(false)}>Retry HTTPS</button>
             {playlist && <a download="ipgenz-channel.m3u" className="rounded-xl bg-zinc-800 px-4 py-3"

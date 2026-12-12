@@ -1,6 +1,8 @@
 .dialog {
-  width: min(440px, calc(100vw - 32px));
+  width: min(490px, calc(100vw - 32px));
   max-height: 90dvh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
   margin: auto;
   padding: clamp(18px, 5vw, 26px);
   border: 1px solid #ffffff24;

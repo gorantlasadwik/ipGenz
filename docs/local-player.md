@@ -35,7 +35,9 @@ To rebuild, run `npm run build:portable` in `frontend`. It generates `public/ipg
 
 **Check HTTPS options** explicitly checks the same media host for secure playback inside ipGenz. For unsigned public IPTV-org HLS entries it also checks the standard TLS port. For private sources it preserves the original path, query and custom port. The probe omits cookies and rejects redirects. Failed public entries can be matched to the [public stream directory](https://github.com/iptv-org/api#streams) locally by channel and feed ID. The directory does not receive your selected URL or provider credentials.
 
-**Try direct HTTP inside ipGenz** checks whether the browser permits the original HTTP request. An HTTPS website cannot override [mixed-content restrictions](https://developer.mozilla.org/en-US/docs/Web/Security/Defenses/Mixed_content) or [CORS](https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/CORS). With playback stats enabled, the ordered HLS queue counts validated segments by the final response scheme. These counters reflect fetched video segments, including prefetched segments, and omit URLs.
+**Try direct HTTP here** checks whether the browser permits the original HTTP request. **Try browser player** gives the source to the built-in video element, which may upgrade the request to HTTPS. An HTTPS website cannot override [mixed-content restrictions](https://developer.mozilla.org/en-US/docs/Web/Security/Defenses/Mixed_content) or [CORS](https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/CORS). With playback stats enabled, the ordered HLS queue counts validated segments by the final response scheme. These counters reflect fetched video segments, including prefetched segments, and omit URLs.
+
+**Save M3U for VLC** creates a one-channel playlist for eligible public directory entries and the two built-in public channels. Open it in VLC or another M3U player. The playlist contains the channel URL and no video data.
 
 ## Client-side conversion
 
@@ -47,13 +49,13 @@ The browser loads [FFmpeg WebAssembly](https://ffmpegwasm.netlify.app/docs/overv
 
 See [playback coverage](playback-coverage.md) for specific formats and limitations.
 
-## Legacy desktop HTTP extension
+## Desktop HTTP extension
 
-The normal player never loads the legacy extension. Users of the older installed bridge can still explicitly opt in with the page query parameter legacyExtension=1.
+The extension runs only when you choose it on the production HTTPS site. The HTTP website and HTML player work independently.
 
 1. Download [the extension ZIP](https://ip-genz.vercel.app/ipgenz-local-player.zip) and extract it to a permanent folder. From a source checkout you can use the `extension` directory directly.
 2. Open `chrome://extensions` or `edge://extensions`, enable Developer mode, click **Load unpacked**, and select the folder containing `manifest.json`.
-3. Reload your ipGenz tab, select an HTTP source, then choose **Use optional HTTP extension** and **Allow this provider**. Check the hostname before granting browser access. You can revoke access in the extension's site permissions.
+3. Reload your ipGenz tab, select an HTTP source, then choose **Use installed extension** and **Allow this provider**. Check the hostname before granting browser access. You can revoke access in the extension's site permissions.
 4. If the provider redirects playback, check the media host shown by the extension. Approve only hosts you trust. The player restarts the request after approval.
 5. For movies or episodes, try **Advanced player** for formats the standard player cannot decode.
 
@@ -74,3 +76,12 @@ The live player reads ordinary MPEG-TS HLS playlists in the tab. It tracks seque
 The player keeps the standard decoder path for VOD, separate audio renditions, encrypted or fragmented MP4 HLS, byte ranges, and other unsupported playlist features. On the statistics overlay, **Ordered HLS** identifies the sequential path. The buffer estimate combines downloaded segments and packets waiting for video decoding.
 
 When changing the extension, update the version in the manifest and rebuild the downloadable ZIP from the contents of the extension folder. Keep the manifest key stable because the site verifies the reader's extension origin. For an unpacked installation, replace the files and click **Reload** on the extensions page.
+
+## Release checklist
+
+1. Run the tests and both builds in the [README](../README.md#release-checks). Check that the extension ZIP matches the source and the HTML document contains its bundled decoder assets.
+2. After signing in to the correct Surge account, publish the public build from `frontend` with `npx --yes surge@0.59.0 ./out/http ipgenz-live.surge.sh --force http`. Verify the account email if prompted. Never publish the repository root, environment files or the Vercel configuration directory.
+3. Check that the HTTP homepage and decoder files return 200 over plain HTTP. Compare the public HTML with the build. Verify the Vercel production deployment is ready and both downloads are served from HTTPS.
+4. In a fresh browser session, submit a public HTTP channel on Vercel. Test **Stay here**, then confirm the switch. Check that only the public feed ID crosses sites. Inspect **Stats** beyond 30 seconds for HTTP segment counts and playback jumps.
+5. Use **Back to ipGenz** and check that the same tab restores the list or offers to reopen the public channel. Also select an HTTPS directory channel in the HTTP player. Verify it resolves on Vercel without another HTTP prompt. The receiving site resolves public IDs independently and never accepts a caller-supplied redirect target.
+6. If the HTTP host becomes unavailable, remove `NEXT_PUBLIC_HTTP_PLAYER_ORIGIN` and rebuild Vercel. The HTML document, direct playback tests and extension remain available.

@@ -6,6 +6,7 @@ import { LiveEngine } from '@/components/LiveEngine'
 import { LocalMedia } from '@/components/LocalMedia'
 import { publicChannels, publicPlayerLink, secureChannel, secureFeed, takePlayerReturn } from '@/lib/httpPlayer'
 import { PlayerSwitch } from '@/components/PlayerSwitch'
+import { HttpOptions } from '@/components/HttpOptions'
 
 const httpPlayer = publicPlayerLink(process.env.NEXT_PUBLIC_HTTP_PLAYER_ORIGIN)
 
@@ -98,7 +99,7 @@ export default function PlayerPage() {
 
   return (
     <section className="mx-auto max-w-6xl px-4 pb-12 text-white sm:px-8">
-      {destination && <PlayerSwitch destination={destination} onStay={() => setDestination('')} />}
+      {destination && <PlayerSwitch destination={destination} onStay={() => setDestination('')}><HttpOptions /></PlayerSwitch>}
       <header className="flex items-center justify-between gap-3 py-5">
         <h1 className="truncate text-2xl font-bold tracking-tight sm:text-3xl">{input?.title || 'Device player'}</h1>
         {input && <button className="flex shrink-0 items-center gap-2 rounded-full bg-white/10 px-4 py-2 text-sm"
@@ -148,6 +149,7 @@ export default function PlayerPage() {
           <button className="mt-3 flex w-full items-center justify-center gap-2 rounded-xl bg-white py-3 font-semibold text-black hover:bg-zinc-200">
             <Play size={16} fill="currentColor" />Play
           </button>
+          <HttpOptions />
         </form>
       </div>}
       {error && <p role="alert" className="mt-4 text-sm text-red-300">{error}</p>}

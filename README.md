@@ -2,9 +2,9 @@
 
 # 🚀 ipGenz
 
-### The Next Generation IPTV Platform
+### Live TV, movies and series in one library
 
-A modern, Netflix-inspired IPTV platform that unifies Live TV, Movies, and Series into a premium streaming experience. Built for scale, extreme performance, and a world-class user experience.
+Connect an authorized provider, import an M3U playlist or try a public channel. The web player can decode and convert supported media on your device.
 
 <div style="display: flex; gap: 10px; justify-content: center; align-items: center; margin-top: 20px;">
   <img src="https://img.shields.io/badge/Next.js-000000?style=for-the-badge&logo=nextdotjs&logoColor=white" alt="Next.js" />
@@ -26,6 +26,25 @@ A modern, Netflix-inspired IPTV platform that unifies Live TV, Movies, and Serie
 </div>
 
 ---
+
+## Play a stream
+
+Start with the [ipGenz player](https://ip-genz.vercel.app/player). Enter a media URL and select **Live stream** or **Movie or episode**. HTTPS streams open in the current player. HTTP sources show a choice before you switch sites.
+
+| Option | When to use it |
+| --- | --- |
+| [Public HTTP player on Surge](http://ipgenz-live.surge.sh/) | Choose **Continue to HTTP** for public streams. The page opens in the same tab and reads media directly from the provider. No player download, extension or media relay is required. |
+| **Check HTTPS options** | Check whether the provider serves the stream securely. Public IPTV-org feeds can also have a matching HTTPS source. |
+| **Try direct HTTP here** or **Try browser player** | Test browser access without leaving ipGenz. The browser may block the request or upgrade it to HTTPS. |
+| [Download the HTML player](https://ip-genz.vercel.app/ipgenz-player.html) | Open the saved document in desktop Chrome and select a channel, file or playlist. The document includes the decoder assets. Live video still needs a connection. |
+| [Download the extension ZIP](https://ip-genz.vercel.app/ipgenz-local-player.zip) | Follow the [desktop Chrome and Edge setup guide](docs/local-player.md#desktop-http-extension), then choose **Use installed extension** and approve only trusted media hosts. |
+| **Save M3U for VLC** | Export a recognized, unsigned public channel and open the playlist in an external player. Private links are excluded. |
+
+To try the round trip, choose **Malappuram Cable Vision** in the HTTP player. Select **Back to ipGenz** to return to HTTPS, or choose an HTTPS channel from **Load IPTV-org directory**. Both directions ask for confirmation. **Stay here** cancels without stopping the current stream.
+
+**Keep private links on HTTPS.** HTTP pages can be read and changed in transit. Your login and profile stay on Vercel. For recognized public feeds the players exchange a channel ID. Other addresses stay on the original page. The HTTPS app remembers the originating section in the same tab. It can restore the list or offer to reopen the original public channel. The HTTP site has no access to the private library.
+
+Browser security, cross-origin permissions, codec support, CPU speed and bandwidth affect playback. A browser can warn before opening HTTP. See [playback coverage](docs/playback-coverage.md) and [player troubleshooting](docs/local-player.md).
 
 ## 📸 Screenshots
 
@@ -59,7 +78,7 @@ Users can aggregate content from:
 ## 🎯 Key Features & Capabilities
 
 ### 📺 Cinematic Live TV Experience
-* **Sub-Second Channel Zapping:** Highly optimized buffering engine that ensures live channels start playing in less than 500ms.
+* The live player queues supported MPEG-TS HLS segments in sequence. Its buffer can put playback a few segments behind the broadcast. Select **LIVE** to rejoin the live edge.
 * **Electronic Program Guide (EPG) Engine:** Fully parses XMLTV program guides and correlates schedules with live streams in real time.
 * **Dynamic Stream Info Panel:** Displays current channel resolution, frame rate, and bandwidth directly in the player overlay.
 * **Multi-View Grid Layout:** Run up to 4 live sports channels concurrently in a split-screen arrangement.
@@ -105,17 +124,7 @@ Ingesting massive IPTV playlists containing up to 100k+ streams is handled async
 ### 🎞 Supported Stream Formats & Codecs
 ipGenz leverages a hybrid player stack to handle standard web streams and raw broadcasting formats directly in browser contexts.
 
-#### The Player Stack
-<div style="display: flex; gap: 10px; margin-bottom: 10px;">
-  <img src="https://img.shields.io/badge/Video.js-v8.0-blue?style=flat-square" alt="Video.js" />
-  <img src="https://img.shields.io/badge/Shaka_Player-v4.3-green?style=flat-square" alt="Shaka Player" />
-  <img src="https://img.shields.io/badge/Mpegts.js-Active-orange?style=flat-square" alt="Mpegts.js" />
-</div>
-
-* **Shaka Player:** Used for VOD playback (Movies & Series). Supports adaptive bitrate streaming over **DASH (.mpd)** and **HLS (.m3u8)**.
-* **Mpegts.js:** Demuxes raw **MPEG-TS (.ts)** live television streams on the fly into native HTML5 video tags, eliminating the need for CPU-intensive server-side transcoding.
-* **Audio Codecs:** Supports AAC, MP3, AC3/EAC3 (Dolby Digital/Dolby Digital Plus via browser hardware passthrough), FLAC, and Vorbis.
-* **Subtitles:** Renders native WebVTT captions and handles multi-language subtitle track selection.
+The advanced player uses libmedia and WebAssembly. Native video, HLS.js and the standard on-demand player provide additional playback paths. FFmpeg runs on the device for compatible audio conversion and short clips. Audio tracks, subtitles and quality choices depend on the source. High-resolution software decoding can exceed a device's capabilities.
 
 ---
 
@@ -151,7 +160,7 @@ Inspired by the industry titans: **Netflix, Apple TV, Disney+, and Plex**.
 ## 🛠 Technology Stack
 
 ### Frontend Application
-* <img src="https://img.shields.io/badge/-Next.js-black?style=flat-square&logo=next.js&logoColor=white" /> **Framework:** Next.js 15 (App Router for maximum server-side rendering performance).
+* Next.js 16 with the App Router
 * <img src="https://img.shields.io/badge/-React-61DAFB?style=flat-square&logo=react&logoColor=black" /> **Library:** React 19.
 * <img src="https://img.shields.io/badge/-TailwindCSS-06B6D4?style=flat-square&logo=tailwindcss&logoColor=white" /> **Styling:** TailwindCSS with complex custom configuration.
 * <img src="https://img.shields.io/badge/-shadcn%2Fui-000000?style=flat-square&logo=shadcnui&logoColor=white" /> **Components:** Custom-built accessible components inspired by `shadcn/ui`.
@@ -166,7 +175,22 @@ Inspired by the industry titans: **Netflix, Apple TV, Disney+, and Plex**.
 
 ### Infrastructure & Deployment
 * <img src="https://img.shields.io/badge/-Vercel-000000?style=flat-square&logo=vercel&logoColor=white" /> **Vercel:** Hosts the Next.js frontend, taking advantage of Edge caching and CDN global distribution.
-* <img src="https://img.shields.io/badge/-Render-46E3B7?style=flat-square&logo=render&logoColor=white" /> **Render / Railway:** Hosts the Next.js backend, providing robust long-running processes for provider synchronization.
+* Render runs the NestJS API for accounts and provider synchronization. See [database deployment](docs/database-deployment.md).
+* Surge serves static player files only. The media travels directly between the browser and stream provider.
+
+### Release checks
+
+Run these commands from `frontend` with Node.js 22 or 24.
+
+```sh
+npm ci
+npm run test:player
+npm run test:catalog
+npm run build:http
+npm run build
+```
+
+Publish only `frontend/out/http` to the dedicated HTTP host. Configure `NEXT_PUBLIC_HTTP_PLAYER_ORIGIN=http://ipgenz-live.surge.sh` in the production Vercel frontend before building it. Leave this variable unset to disable the HTTP handoff. A Git push updates the connected Vercel project. The static player is a separate deployment. Follow the [release checklist](docs/local-player.md#release-checklist) after each change.
 
 ---
 
@@ -177,7 +201,7 @@ Inspired by the industry titans: **Netflix, Apple TV, Disney+, and Plex**.
 * Profile Management with PIN Locking.
 * Xtream Codes API Provider Sync.
 * Next.js Frontend with Netflix-style UI.
-* Live TV, Movies, and Series playback via Shaka Player.
+* Browser playback for live TV, movies and series.
 * Global search & TMDB Metadata integration.
 * Demo User Lockdown capabilities.
 
@@ -198,7 +222,7 @@ Inspired by the industry titans: **Netflix, Apple TV, Disney+, and Plex**.
 ## 💻 Local Development Setup
 
 ### Prerequisites
-* Node.js v18+
+* Node.js 22 or 24
 * PostgreSQL
 
 ### 1. Clone the Repository

@@ -1,21 +1,22 @@
 'use client'
 
-import { useEffect, useId, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { ArrowRight, LockKeyhole, ShieldAlert } from 'lucide-react'
 import { findPublicFeed, publicHttpStream, publicHttpsStream, rememberPlayer, securePlayerLink } from '@/lib/httpPlayer'
 import styles from './playerSwitch.module.css'
 
 // The two builds share this prompt. Neither player accepts a destination from
 // the other page. Only an approved public feed ID goes into the fragment.
-export function PlayerSwitch({ destination, source, onStay }: {
-  destination: string; source?: string; onStay: () => void
+export function PlayerSwitch({ destination, source, onStay, children }: {
+  destination: string; source?: string; onStay: () => void; children?: ReactNode
 }) {
   const dialog = useRef<HTMLDialogElement>(null)
   const title = useId()
   const description = useId()
   const target = new URL(destination)
   const secure = target.protocol === 'https:'
-  const lookup = !target.hash && source && (secure ? publicHttpsStream(source) : publicHttpStream(source))?.href
+  const lookup = (!target.hash || target.hash === '#return') && source &&
+    (secure ? publicHttpsStream(source) : publicHttpStream(source))?.href
   const [match, setMatch] = useState<string>()
   const pending = !!lookup && match === undefined
   const href = match ? (secure ? securePlayerLink(match) : destination + '#' + match) : destination
@@ -52,7 +53,7 @@ export function PlayerSwitch({ destination, source, onStay }: {
         : source ? 'This address stays here. You can select a channel or enter a public link on the other player.'
         : secure ? 'You’ll return to ipGenz in this tab. Current playback will stop.'
         : 'The public HTTP player will open in this tab. Your account stays on the HTTPS site.'}</p>
-      {!secure && <p className={styles.warning}>HTTP is unencrypted. Anyone on the network could read or change the page. Use public streams only.</p>}
+      {!secure && <p className={styles.warning}>Surge serves this player over unencrypted HTTP. Use public streams only.</p>}
     </div>
     <div className={styles.actions}>
       <button type="button" onClick={onStay}>Stay here</button>
@@ -66,5 +67,6 @@ export function PlayerSwitch({ destination, source, onStay }: {
           {secure ? 'Continue to HTTPS' : 'Continue to HTTP'} <ArrowRight size={16} />
         </a>}
     </div>
+    {children}
   </dialog>
 }
