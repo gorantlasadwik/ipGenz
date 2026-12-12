@@ -25,6 +25,7 @@ export default function ProvidersPage() {
   const [providers, setProviders] = useState<Provider[]>([])
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
+  const [allowHttp, setAllowHttp] = useState(false)
   const [addError, setAddError] = useState("")
   const [showAdd, setShowAdd] = useState(false)
   const [showDemoModal, setShowDemoModal] = useState(false)
@@ -40,6 +41,14 @@ export default function ProvidersPage() {
   })
   const [syncingProviderId, setSyncingProviderId] = useState<string | null>(null)
   const [syncProgress, setSyncProgress] = useState<any>(null)
+  const endpoint = form.providerType === "XTREAM" ? form.serverUrl : form.playlistUrl
+  const usesHttp = /^http:/i.test(endpoint.trim())
+
+  const updateConnection = (change: Partial<typeof form>) => {
+    setAllowHttp(false)
+    setAddError("")
+    setForm(current => ({ ...current, ...change }))
+  }
 
   const loadProviders = async () => {
     const [data, files] = await Promise.all([
@@ -94,19 +103,21 @@ export default function ProvidersPage() {
 
   const closeAdd = () => {
     setShowAdd(false)
+    setAllowHttp(false)
     setAddError("")
     setForm({ providerName: "", providerType: "XTREAM", serverUrl: "", username: "", password: "", playlistUrl: "" })
   }
 
   const handleAdd = async () => {
-    if (saving) return
+    if (saving || (usesHttp && !allowHttp)) return
     setSaving(true)
     setAddError("")
     try {
       const { providerType, providerName, username, password, serverUrl, playlistUrl } = form
-      const provider = await api.createProvider(providerType === "XTREAM"
-        ? { providerType, providerName, username, password, serverUrl }
-        : { providerType, providerName, playlistUrl })
+      const connection = providerType === "XTREAM" ? { username, password, serverUrl } : { playlistUrl }
+      const provider = await api.createProvider({
+        providerType, providerName, ...connection, allowHttp: usesHttp && allowHttp,
+      })
       closeAdd()
       await handleSync(provider.id)
     } catch (error) {
@@ -208,7 +219,7 @@ export default function ProvidersPage() {
               </div>
               <div>
                 <label className="block text-sm font-medium text-white/70 mb-1">Type</label>
-                <select value={form.providerType} onChange={e => setForm({...form, providerType: e.target.value})}
+                <select value={form.providerType} onChange={e => updateConnection({ providerType: e.target.value })}
                   className="w-full bg-zinc-900 border border-white/10 rounded-lg px-4 py-3 text-white focus:outline-none focus:border-primary cursor-pointer">
                   <option value="XTREAM" className="bg-zinc-900 text-white">Xtream Codes</option>
                   <option value="M3U" className="bg-zinc-900 text-white">M3U Playlist</option>
@@ -217,7 +228,7 @@ export default function ProvidersPage() {
 
               {form.providerType === "XTREAM" && (
                 <>
-                  <input value={form.serverUrl} onChange={e => setForm({...form, serverUrl: e.target.value})}
+                  <input value={form.serverUrl} onChange={e => updateConnection({ serverUrl: e.target.value })}
                     autoComplete="off"
                     className="w-full bg-white/5 border border-white/10 rounded-lg px-4 py-3 text-white focus:outline-none focus:border-primary" aria-label="Server URL" placeholder="https://provider.example" />
                   <input value={form.username} onChange={e => setForm({...form, username: e.target.value})}
@@ -230,13 +241,24 @@ export default function ProvidersPage() {
               )}
 
               {form.providerType === "M3U" && (
-                <input value={form.playlistUrl} onChange={e => setForm({...form, playlistUrl: e.target.value})}
+                <input value={form.playlistUrl} onChange={e => updateConnection({ playlistUrl: e.target.value })}
                   className="w-full bg-white/5 border border-white/10 rounded-lg px-4 py-3 text-white focus:outline-none focus:border-primary" placeholder="https://example.com/playlist.m3u" />
               )}
 
-              <p className="text-sm text-zinc-400">Use an authorized HTTPS subscription. Live TV, movies and series sync to your account. Matching titles appear together with a choice of sources.</p>
+              {usesHttp ? (
+                <div className="space-y-3 rounded-xl border border-amber-400/25 bg-amber-400/5 p-4 text-sm text-amber-100">
+                  <p id="http-notice">HTTP sends your login or playlist link to the provider without encryption. Catalog sync can work, but this HTTPS site can’t play HTTP-only streams directly.</p>
+                  <label className="flex cursor-pointer items-center gap-3 font-semibold">
+                    <input type="checkbox" className="size-4 shrink-0" checked={allowHttp} aria-describedby="http-notice"
+                      onChange={e => setAllowHttp(e.target.checked)} />
+                    Allow HTTP for this provider
+                  </label>
+                </div>
+              ) : (
+                <p className="text-sm text-zinc-400">HTTP and HTTPS providers are supported. Use HTTPS when available to protect your login and enable browser playback.</p>
+              )}
               {addError && <p role="alert" className="text-sm text-red-300">{addError}</p>}
-              <button onClick={handleAdd} disabled={saving} className="w-full bg-primary hover:bg-primary/90 text-white font-bold py-3 rounded-lg transition mt-2 disabled:opacity-60">
+              <button onClick={handleAdd} disabled={saving || (usesHttp && !allowHttp)} className="w-full bg-primary hover:bg-primary/90 text-white font-bold py-3 rounded-lg transition mt-2 disabled:opacity-60">
                 {saving ? "Saving…" : "Save and sync"}
               </button>
             </div>

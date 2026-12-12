@@ -19,6 +19,7 @@ export class ProvidersController {
     username?: string;
     password?: string;
     playlistUrl?: string;
+    allowHttp?: boolean;
   }) {
     if (req.user.isPremiumTrial || ['demo@ipgenz.com', 'trial_master@ipgenz.com'].includes(req.user.email)) {
       throw new ForbiddenException('Use a private account to save providers.');
@@ -33,6 +34,9 @@ export class ProvidersController {
     const serverUrl = xtream ? providerUrl(body.serverUrl || '', true) : null;
     const username = xtream ? body.username?.trim() : null;
     const playlistUrl = xtream ? null : providerUrl(body.playlistUrl || '');
+    if ((serverUrl ?? playlistUrl)?.startsWith('http://') && body.allowHttp !== true) {
+      throw new BadRequestException('Confirm that this provider can receive your connection details over unencrypted HTTP.');
+    }
     if (xtream && (!username || !body.password)) throw new BadRequestException('Enter your username and password.');
     const existing = await this.prisma.provider.findFirst({
       where: { userId, providerType, serverUrl, username, playlistUrl }, select: { id: true },

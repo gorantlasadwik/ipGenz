@@ -28,9 +28,12 @@ describe('private provider sync', () => {
     }
   });
 
-  it('rejects insecure or private provider endpoints', () => {
+  it('accepts public HTTP and HTTPS while rejecting private and malformed endpoints', () => {
     expect(providerUrl('https://provider.example/', true)).toBe('https://provider.example');
-    for (const url of ['http://provider.example', 'https://localhost', 'https://127.0.0.1', 'https://[::1]', 'https://provider.example/get.php?x=y']) {
+    expect(providerUrl('HTTP://provider.example:8080/', true)).toBe('http://provider.example:8080');
+    expect(providerUrl('http://provider.example/feed.m3u?format=full')).toBe('http://provider.example/feed.m3u?format=full');
+    for (const url of ['ftp://provider.example', 'http://127.0.0.1', 'http://[::1]', 'http://10.0.0.1',
+      'https://localhost', 'https://127.0.0.1', 'https://[::1]', 'https://provider.example/get.php?x=y']) {
       expect(() => providerUrl(url, true)).toThrow();
     }
   });
