@@ -39,7 +39,7 @@ export function DirectPlayer({room,watch,local,choose,end,stop}:Props) {
       toggle() {
         if (!host) return sync.current?.catchUp()
         const seconds = controls.decoder?.elapsed() ?? stage.current?.querySelector('video')?.currentTime
-        room.command(id,controls.paused() ? {type:'play'} : {type:'pause',seconds})
+        room.command(id,controls.paused() ? {type:'play'} : {type:'pause',seconds,point:sync.current?.freeze()})
         sync.current?.follow()
       },
       seek(seconds) { if (host) room.command(id,{type:'seek',seconds}) },

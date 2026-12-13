@@ -152,7 +152,8 @@ test('catch-up uses sustained playout delay and ignores a transient spike', () =
   assert.equal(feed(700,385),false)
 })
 
-import { advance, correction, elapsed, HostClock, liveTarget, validWatch, type RoomControls, type Watch } from '../src/lib/partyTimeline'
+import { alignLive, pointAt } from '../src/lib/partyLive'
+import { advance, correction, elapsed, HostClock, validWatch, type RoomControls, type Watch } from '../src/lib/partyTimeline'
 import { broadcasts } from '../src/lib/partyBroadcasts'
 import { matchesSelection, resolveSelection } from '../src/lib/partyLibrary'
 import type { Party } from '../src/lib/party'
@@ -201,18 +202,39 @@ test('a slow device catches up without a global pause or a jump for healthy view
   assert.equal(elapsed(film,12000),11)
 })
 
-test('live devices with different playlist windows follow the same program date and rejoin after a pause', () => {
+test('live viewers with different playlist windows use the same broadcast frame, even while paused', () => {
   const live = {...film,media:{kind:'live' as const,title:'TV'}}
-  const reference = advance(live,{type:'program',start:100000},1000)
-  assert.equal(liveTarget(reference,6,120,102000,110,134),124)
-  assert.equal(liveTarget(reference,6,17,106000,10,25),17)
-  assert.equal(liveTarget(reference,6,21,106000,25,40),25)
-  const paused = advance(reference,{type:'pause'},7000)
+  const host = {fragments:[{start:118,end:130,programDateTime:100000,sn:480,cc:2}]}
+  const guest = {fragments:[{start:11,end:23,programDateTime:100000,sn:480,cc:2}]}
+  const reference = advance(live,{type:'reference',point:pointAt(host,118)},1000)
+  assert.equal(alignLive(reference,6,host,120)?.target,124)
+  assert.equal(alignLive(reference,6,guest,16.8)?.target,17)
+  const paused = advance(reference,{type:'pause',point:pointAt(host,124.02)},7000)
+  assert.ok(Math.abs(alignLive(paused,elapsed(paused,9500),guest,17.25)!.target-17.02) < 1e-6)
+  assert.equal(advance(paused,{type:'reference',point:pointAt(host,126)},7300),paused)
   const resumed = advance(paused,{type:'play'},12000)
-  assert.equal(resumed.program,105000)
-  assert.equal(liveTarget(resumed,6,120,102000,110,134),129)
-  assert.equal(liveTarget(live,6,120,NaN,110,134,130),130)
+  assert.equal(resumed.program,105020)
+  assert.ok(Math.abs(alignLive(resumed,6,guest,17)!.target-22.02) < 1e-6)
   assert.equal(advance(live,{type:'seek',seconds:10},2000),live)
+})
+
+test('untimestamped HLS can use a common segment and rejects a different discontinuity', () => {
+  const live = {...film,media:{kind:'live' as const,title:'TV'}}
+  const fragment = {start:100,end:106,programDateTime:null,sn:52,cc:2}
+  const point = pointAt({fragments:[fragment]},103.25)
+  const state = advance(live,{type:'reference',point},2000)
+  const guest = {...fragment,start:10,end:16}
+  assert.deepEqual(alignLive(state,2,{fragments:[guest]},14),{method:'Segment sync',target:14.25})
+  assert.equal(alignLive(state,2,{fragments:[{...guest,cc:3}]},14),undefined)
+  assert.equal(validWatch({...state,segment:{sn:1,offset:-1,cc:1}}),false)
+})
+
+test('correct subsecond live drift, seek bigger gaps and pin the paused frame', () => {
+  assert.ok(correction(10.1,10,1,false,true).rate < 1)
+  assert.ok(correction(9.96,10,1,false,true).rate > 1)
+  assert.equal(correction(10.008,10,1,false,true).rate,1)
+  assert.equal(correction(10.04,10,1,true,true).seek,10)
+  assert.equal(correction(10.55,10,1,false,true).seek,10)
 })
 
 test('local language, subtitle and quality settings never affect a second viewer', () => {

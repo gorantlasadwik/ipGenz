@@ -274,7 +274,7 @@ export class Party {
 
   private tick(peer: Peer) {
     const elapsed = Date.now() - peer.lastPong
-    if (!peer.info.connected || elapsed >= 3500 || peer.repairing) this.probe(peer)
+    if (!peer.info.connected || elapsed >= 3500 || peer.repairing || (peer.info.id === host && this.timeline?.media.kind === 'live')) this.probe(peer)
     if (peer.info.connected && elapsed > 13500 && !peer.repairing) this.repair(peer)
   }
 

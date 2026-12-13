@@ -12,6 +12,10 @@ export type Selection = {
   feed?: string
   sample?: string
 }
+export type LivePoint = {
+  date?: number
+  segment?: { sn:number; cc:number; offset:number }
+}
 export type Watch = {
   id: string
   media: Selection
@@ -21,13 +25,14 @@ export type Watch = {
   paused: boolean
   rate: number
   program?: number
+  segment?: LivePoint["segment"]
 }
 export type WatchCommand =
-  | { type:'pause'; seconds?:number }
+  | { type:'pause'; seconds?:number; point?:LivePoint }
   | { type:'play' }
   | { type:'seek'; seconds:number }
   | { type:'speed'; rate:number }
-  | { type:'program'; start:number }
+  | { type:'reference'; point:LivePoint }
 
 export function safeTitle(text: string) {
   return /(?:https?:|\/\/|password=|username=|token=)/i.test(text) ? 'Private title' :
@@ -50,6 +55,8 @@ export function validWatch(raw: unknown): raw is Watch {
     (m.feed === undefined || (typeof m.feed === 'string' && m.feed.length <= 180 && !!publicFeed(m.feed))) &&
     (m.sample === undefined || (typeof m.sample === 'string' && /^local-demo-[a-z0-9-]{1,50}$/.test(m.sample))) &&
     finite(v.seconds,1e8) && finite(v.at,1e14) && finite(v.rate,4) && v.rate >= .25 &&
+    (v.segment === undefined || (!!v.segment && Number.isSafeInteger(v.segment.sn) && v.segment.sn >= 0 &&
+      Number.isSafeInteger(v.segment.cc) && finite(v.segment.offset,3600))) &&
     (v.program === undefined || finite(v.program,1e14))
 }
 
@@ -60,6 +67,10 @@ export function elapsed(watch: Watch, now: number) {
 export function advance(watch: Watch, change: WatchCommand, now: number): Watch {
   const live = watch.media.kind === 'live' && !watch.media.sample
   const next = { ...watch, at:now, seconds:elapsed(watch,now), revision:watch.revision+1 }
+  if (live && (change.type === 'reference' || change.type === 'pause') && change.point) {
+    if (change.point.date !== undefined) next.program = change.point.date - next.seconds*1000
+    next.segment = change.point.segment
+  }
   switch (change.type) {
     case 'pause':
       if (!live && change.seconds !== undefined) next.seconds = change.seconds
@@ -69,6 +80,7 @@ export function advance(watch: Watch, change: WatchCommand, now: number): Watch 
       next.paused = false
       if (live) {
         // Broadcasts keep moving during a group pause. Rejoin the current window.
+        next.segment = undefined
         if (watch.paused && next.program !== undefined) next.program += now - watch.at
       }
       break
@@ -80,9 +92,8 @@ export function advance(watch: Watch, change: WatchCommand, now: number): Watch 
       if (live) return watch
       next.rate = change.rate
       break
-    case 'program':
-      if (!live || next.program !== undefined) return watch
-      next.program = change.start
+    case 'reference':
+      if (!live || watch.paused) return watch
   }
   return validWatch(next) ? next : watch
 }
@@ -104,7 +115,12 @@ export class HostClock {
 export function correction(actual:number, target:number, rate:number, paused:boolean, live:boolean, force=false) {
   const delta = target - actual
   const distance = Math.abs(delta)
-  if (distance > (force || paused ? .18 : live ? 2 : 1.15)) return { seek:target, rate }
+  if (live) {
+    if (distance > (paused ? .003 : force ? .032 : .45)) return {seek:target,rate}
+    if (paused || distance < .012) return {rate}
+    return {rate:rate + Math.sign(delta)*Math.min(.06,distance*.8)}
+  }
+  if (distance > (force || paused ? .18 : 1.15)) return { seek:target, rate }
   if (distance < .14 || paused) return {rate}
   return { rate:Math.max(.25,Math.min(4,rate + Math.sign(delta) * Math.min(.05,distance * .08))) }
 }
@@ -130,14 +146,4 @@ export interface RoomControls {
     seek:(value:number)=>void
     restart:()=>void
   }
-}
-
-// A feed's media element time is relative to its own playlist window, so
-// compare program dates where possible and otherwise follow the local live edge.
-export function liveTarget(state: Watch, position:number, current:number, program:number,
-  start:number, end:number, edge?:number|null) {
-  const target = state.program !== undefined && Number.isFinite(program)
-    ? current + (state.program + position*1000 - program)/1000
-    : edge ?? end - Math.min(5, (end-start)/3)
-  return Math.max(start,Math.min(end-.15,target))
 }
