@@ -151,3 +151,78 @@ test('catch-up uses sustained playout delay and ignores a transient spike', () =
   assert.equal(feed(600,315),false)
   assert.equal(feed(700,385),false)
 })
+
+import { advance, correction, elapsed, HostClock, liveTarget, validWatch, type RoomControls, type Watch } from '../src/lib/partyTimeline'
+import { matchesSelection } from '../src/lib/partyLibrary'
+import { selectTrack } from '../src/lib/partySync'
+
+const film:Watch = {id:crypto.randomUUID(),media:{kind:'movies',title:'Film'},revision:0,at:1000,seconds:0,paused:false,rate:1}
+
+test('private streams share only a title and episode reference, and match different qualities', () => {
+  const item = {name:'Film (2020) 1080p', id:'private-id',providerId:'private',
+    streamUrl:'https://provider.example/password/secret',providerStreamId:'private-stream',
+    category:{id:'1',name:'Cinema'}, provider:{providerName:'Test'}}
+  const [movie] = queueForSource('movies',item)
+  assert.deepEqual(movie.media,{kind:'movies',title:item.name})
+  assert.equal(matchesSelection(movie.media!,{...item,name:'Film 720p',year:2020}),true)
+  assert.equal(matchesSelection(movie.media!,{...item,name:'Film 720p',year:2021}),false)
+  assert.equal(validWatch({...film,media:{...film.media,title:item.streamUrl}}),false)
+  assert.equal(validWatch({...film,media:{...film.media,feed:item.streamUrl}}),false)
+  assert.equal(validWatch({...film,seconds:Infinity}),false)
+  assert.equal(validWatch({...film,rate:-1}),false)
+  assert.equal(validWatch({...film,media:{kind:'live',title:'Channel',feed:'iptv-org:Example.in@SD'}}),true)
+})
+
+test('only explicit commands move or freeze the playback clock', () => {
+  const paused = advance(film,{type:'pause',seconds:5},6200)
+  assert.equal(elapsed(paused,99000),5)
+  const sought = advance(paused,{type:'seek',seconds:35},100000)
+  const played = advance(sought,{type:'play'},101000)
+  const faster = advance(played,{type:'speed',rate:1.5},103000)
+  assert.equal(elapsed(faster,105000),40)
+  assert.equal(faster.revision,4)
+  assert.equal(advance(faster,{type:'seek',seconds:NaN},105000),faster)
+})
+
+test('a slow device catches up without a global pause or a jump for healthy viewers', () => {
+  const clock = new HostClock()
+  clock.record(1000,7050,1100)
+  clock.record(2000,8020,3900)
+  clock.record(2500,8900,6800)
+  const position = elapsed(film,clock.now(5000))
+  assert.equal(position,10)
+  assert.deepEqual(correction(4,position,1,false,false),{seek:10,rate:1})
+  assert.deepEqual(correction(10.05,position,1,false,false),{rate:1})
+  assert.equal(correction(9.55,position,1,false,false).seek,undefined)
+  assert.ok(correction(9.55,position,1,false,false).rate > 1)
+  assert.equal(correction(9.55,position,1,true,false).seek,10)
+  assert.equal(elapsed(film,12000),11)
+})
+
+test('live devices with different playlist windows follow the same program date and rejoin after a pause', () => {
+  const live = {...film,media:{kind:'live' as const,title:'TV'}}
+  const reference = advance(live,{type:'program',start:100000},1000)
+  assert.equal(liveTarget(reference,6,120,102000,110,134),124)
+  assert.equal(liveTarget(reference,6,17,106000,10,25),17)
+  assert.equal(liveTarget(reference,6,21,106000,25,40),25)
+  const paused = advance(reference,{type:'pause'},7000)
+  const resumed = advance(paused,{type:'play'},12000)
+  assert.equal(resumed.program,105000)
+  assert.equal(liveTarget(resumed,6,120,102000,110,134),129)
+  assert.equal(liveTarget(live,6,120,NaN,110,134,130),130)
+  assert.equal(advance(live,{type:'seek',seconds:10},2000),live)
+})
+
+test('local language, subtitle and quality settings never affect a second viewer', () => {
+  const viewer = () => ({hls:{audioTrack:0,subtitleTrack:-1,subtitleDisplay:false,nextLevel:-1}} as unknown as RoomControls)
+  const alice = viewer(), bob = viewer()
+  selectTrack(alice,'audio',2)
+  selectTrack(alice,'captions',1)
+  selectTrack(alice,'quality',3)
+  assert.equal(alice.hls?.audioTrack,2)
+  assert.equal(alice.hls?.subtitleDisplay,true)
+  assert.equal(alice.hls?.nextLevel,3)
+  assert.deepEqual(bob,viewer())
+  selectTrack(alice,'captions',-1)
+  assert.equal(alice.hls?.subtitleDisplay,false)
+})

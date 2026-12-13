@@ -11,22 +11,22 @@
 .party-landing { margin:auto; width:min(1070px,100%); min-height:70vh; gap:clamp(30px,7vw,100px); display:grid; grid-template-columns:1fr 1fr; align-items:center }
 .party-landing h1 { font-size:clamp(45px,5.6vw,88px); font-weight:850; letter-spacing:-.066em; line-height:1; margin:24px 0 }
 .party-landing h1 em { color:#fb7185; font-style:normal }
-.private-party p { color:var(--ink); line-height:1.55; margin:10px 0; font-size:15px }
+.private-party p:not(:where(.room-screen *)) { color:var(--ink); line-height:1.55; margin:10px 0; font-size:15px }
 .party-landing section p { font-size:clamp(16px,1.3vw,20px) }
-.private-party p.network-note,.private-party small { display:block; color:#aaaab9; font-size:13px; line-height:1.55; margin-top:12px }
+.private-party p.network-note,.private-party small:not(:where(.room-screen *)) { display:block; color:#aaaab9; font-size:13px; line-height:1.55; margin-top:12px }
 .party-landing section p.network-note { margin-top:28px; padding-left:16px; border-left:2px solid #f43f5e }
-.private-party button {
+.private-party button:not(:where(.room-screen *)) {
   display:inline-flex; align-items:center; justify-content:center; text-align:center; gap:9px; cursor:pointer;
   border-radius:12px; background:#ffffff0e; border:1px solid var(--line);
   padding:11px 16px; font-size:14px; font-weight:650; color:#fff; transition:background .2s,border-color .2s
 }
-.private-party button:hover { background:#ffffff20; border-color:#ffffff52 }
-.private-party button:disabled { opacity:.45; cursor:default }
-.private-party button:focus-visible,.private-party input:focus-visible { outline:2px solid #fb7185; outline-offset:2px }
+.private-party button:not(:where(.room-screen *)):hover { background:#ffffff20; border-color:#ffffff52 }
+.private-party button:not(:where(.room-screen *)):disabled { opacity:.45; cursor:default }
+.private-party button:not(:where(.room-screen *)):focus-visible,.private-party input:focus-visible { outline:2px solid #fb7185; outline-offset:2px }
 .private-party .party-primary { background:#dc1836; border-color:#ff67783b }
 .private-party .party-primary:hover { background:#f12642 }
 .private-party .party-end { background:#c81b3525; color:#ffb1bc }
-.private-party button[aria-pressed=true] { color:#fff; background:#622738; border-color:#fb718588 }
+.private-party button:not(:where(.room-screen *))[aria-pressed=true] { color:#fff; background:#622738; border-color:#fb718588 }
 .party-sheet { padding:clamp(18px,2.5vw,32px); background:var(--panel); border-radius:24px; border:1px solid var(--line); box-shadow:0 30px 100px #0003 }
 .party-tabs { display:flex; padding:4px; background:#0c0c12; border-radius:15px; gap:4px; margin-bottom:20px }
 .party-tabs button { flex:1; border:none; background:transparent }
@@ -37,7 +37,7 @@
 }
 .party-sheet .party-short { font:700 22px ui-monospace,monospace; text-align:center; letter-spacing:.25em; text-transform:uppercase }
 .party-landing .party-primary { padding:15px; width:100%; margin:8px 0 }
-.private-party p[role=alert] { color:#fecdd3; background:#fb718515; padding:12px 15px; border-radius:12px; overflow-wrap:anywhere }
+.private-party p[role=alert]:not(:where(.room-screen *)) { color:#fecdd3; background:#fb718515; padding:12px 15px; border-radius:12px; overflow-wrap:anywhere }
 .party-top { justify-content:space-between; margin-bottom:18px }
 .party-top h1,.private-party h2 { font-size:clamp(25px,2.8vw,40px); font-weight:750; letter-spacing:-.04em; overflow-wrap:anywhere }
 .party-top small { margin-top:0 }
@@ -53,9 +53,7 @@
 .party-wait { margin:7vh auto; max-width:580px }
 .party-tools { margin:16px 0 }
 .party-tools svg { width:18px; height:18px }
-.party-body { display:grid; grid-template-columns:minmax(0,1fr) clamp(195px,20vw,300px); gap:20px }
-.party-stage { position:relative; display:grid; place-items:center; min-height:300px; width:100%; aspect-ratio:16/9;
-  background:radial-gradient(ellipse at 50% 100%, #211927, transparent 75%),#060608; border-radius:20px; border:1px solid var(--line); overflow:hidden }
+.party-stage { display:grid; place-items:center }
 .party-stage video { position:absolute; inset:0; width:100%; height:100%; object-fit:contain; background:#000 }
 .party-stage p[role=alert] { position:absolute; top:10px; margin:0 15px; background:#27121ef5 }
 .party-empty { max-width:565px; text-align:center; padding:24px }
@@ -63,7 +61,6 @@
 .party-empty h2 { font-size:clamp(20px,2.1vw,32px) }
 .party-empty a { text-decoration:underline; color:white }
 .party-empty button { margin-top:10px }
-.party-people { display:grid; align-content:start; gap:14px; max-height:78vh; overflow-y:auto }
 .party-tile { min-width:0; background:var(--panel); border:1px solid var(--line); border-radius:16px; padding:9px }
 .party-tile strong { margin:10px 3px 2px; display:flex; align-items:center; gap:6px; font-weight:600; font-size:14px; overflow-wrap:anywhere }
 .party-tile strong svg { flex-shrink:0 }
@@ -72,14 +69,12 @@
 .party-face span { display:grid; place-items:center; background:#743244; font-size:22px; font-weight:750; width:52px; height:52px; border-radius:50% }
 .party-face video { width:100%; height:100%; position:absolute; inset:0; object-fit:cover }
 .party-face button { position:absolute; top:6px; right:6px; padding:6px; border-radius:100px; background:#000a }
-.private-party button.party-unmute { position:absolute; inset:auto auto 12px 12px; padding:8px 12px; background:#2d2737 }
+.private-party button:not(:where(.room-screen *)).party-unmute { position:absolute; inset:auto auto 12px 12px; padding:8px 12px; background:#2d2737 }
 .party-queue { max-height:240px; overflow:auto; margin:14px 0; padding:8px; background:var(--panel); border-radius:16px }
 .party-queue > div { padding:6px; font-size:14px }
 .party-queue strong { margin-right:auto }
 .party-queue > button { width:100%; border-color:transparent; background:transparent; justify-content:flex-start; text-align:left; overflow-wrap:anywhere }
 @media (max-width:1000px) {
-  .party-body { grid-template-columns:1fr }
-  .party-people { grid-template-columns:repeat(2,minmax(0,1fr)) }
   .party-stage:has(.party-empty) { aspect-ratio:auto }
 }
 @media (max-width:760px) {
@@ -97,14 +92,8 @@
   .party-empty p { font-size:14px }
 }
 
-.party-controls { display:flex; flex-wrap:wrap; align-items:center; gap:12px; margin-bottom:14px }
-.party-controls .party-tools { flex:1 1 360px; margin:0 }
-.party-self { width:clamp(155px,17vw,220px); margin-inline:auto; background:#141419; border:1px solid var(--line) }
-.party-self video { transform:scaleX(-1) }
-.party-self small { position:absolute; bottom:6px; right:8px; margin:0; padding:2px 7px; border-radius:8px; color:white; background:#000a; pointer-events:none }
 .party-face button.party-unmute { inset:auto auto 8px 8px; border-radius:10px; padding:6px; font-size:12px }
 @media (max-width:600px) {
-  .party-self { width:min(100%,240px) }
   .party-stage:has(video) { min-height:0 }
 }
 
@@ -134,3 +123,53 @@
 .party-stage .party-start { position:relative; z-index:1; background:#26262f }
 .party-tools .party-library { grid-column:1/-1 }
 .party-queue strong { overflow-wrap:anywhere }
+
+/* Keep the site's regular player controls independent of the room buttons. */
+.private-party:has(.party-studio) { padding:0 clamp(12px,2.4vw,46px) 32px; background:#0d0d11 }
+.private-party:has(.party-studio) .party-brand { min-height:52px; margin:0 0 12px }
+.party-top { gap:10px; margin-bottom:14px }
+.party-top h1 { font-size:clamp(18px,1.9vw,28px); line-height:1.2 }
+.party-top .party-id { padding:6px 10px; border-radius:14px }
+.party-top .party-id strong { font-size:19px }
+.party-top .party-id button { font-size:13px; padding:8px 12px }
+.party-studio { min-width:0 }
+.room-screen,.party-stage {
+  background:black; width:calc(100% + 2 * clamp(12px,2.4vw,46px)); margin-inline:clamp(-46px,-2.4vw,-12px);
+  height:min(56.25vw,70dvh); min-height:205px; position:relative; isolation:isolate; overflow:hidden; border:0; border-radius:0
+}
+.party-stage:has(.party-empty) {
+  background:radial-gradient(ellipse at 50% 115%,#351927,transparent 74%),#060608;
+  height:auto; min-height:clamp(320px,49dvh,620px); aspect-ratio:auto
+}
+.party-empty .party-row { margin-top:16px; justify-content:center }
+.party-empty .party-row button { margin:0 }
+.party-studio .party-tools,.room-playback { padding:12px 0; margin:0; gap:8px }
+.room-playback { border-bottom:1px solid var(--line) }
+.room-playback > div { margin-right:auto; max-width:100%; overflow-wrap:anywhere }
+.room-playback strong { display:block; font-size:clamp(15px,1.35vw,20px); line-height:1.25 }
+.room-playback small { margin:3px 0 0; font-size:12px }
+.party-tools button,.room-playback button,.room-playback label,.party-tools label {
+  padding:9px 13px; border-radius:24px; font-size:13px; font-weight:600
+}
+.party-tools label,.room-playback label { display:inline-flex; align-items:center; gap:8px; background:var(--panel) }
+.room-playback select { background:#22222b; border-radius:6px; padding:2px; max-width:160px }
+.party-tools input { accent-color:#e11d48 }
+.party-people { display:grid; grid-template-columns:repeat(auto-fit,minmax(0,1fr)); max-width:1100px; gap:12px; margin:auto; justify-items:center }
+.party-people .party-tile { width:100%; max-width:320px; padding:7px; border-radius:16px }
+.party-tile[data-self=true] video { transform:scaleX(-1) }
+.party-tile small { font-size:12px; margin:2px 3px }
+.party-queue summary { cursor:pointer; padding:8px; font-size:14px; overflow-wrap:anywhere }
+@media (max-width:760px) {
+  .private-party:has(.party-studio) .party-brand { display:none }
+  .party-top { padding-top:10px; margin-bottom:10px }
+  .party-top .party-id { gap:5px; padding:4px 6px }
+  .party-top .party-id button { padding:8px 6px; font-size:12px }
+  .party-people { grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px }
+  .party-people .party-tile:only-child { grid-column:1/-1; max-width:240px }
+  .room-screen .p-6 { padding:8px }
+  .room-screen .px-6 { padding-inline:8px }
+  .room-screen .gap-6 { gap:6px }
+  .room-playback > div { flex:1 0 100% }
+  .party-tools button,.room-playback button { font-size:12px; padding:9px 7px; gap:5px }
+  .room-playback { gap:6px }
+}

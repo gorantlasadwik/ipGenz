@@ -7,8 +7,10 @@ import { bindLiveVideo, type PlaybackPrompt } from '@/lib/partyPlayback'
 import { openCamera, voiceConstraints } from '@/lib/partyQuality'
 
 import { PartyLibrary } from './PartyLibrary'
-import type { PartyItem as Item } from '@/lib/partyLibrary'
-import { capturePresentation, openPartySource } from '@/lib/partySource'
+import { DirectPlayer } from './DirectPlayer'
+import { demoTitles } from '@/lib/demo'
+import { queueForSource, type PartyItem as Item } from '@/lib/partyLibrary'
+import { capturePresentation } from '@/lib/partySource'
 
 function LiveTrack({ video, sound, title, large = false, preview = false, revision = 0 }: {
   video?: MediaStreamTrack; sound?: MediaStreamTrack; title: string; large?: boolean; preview?: boolean; revision?: number
@@ -37,10 +39,10 @@ function LiveTrack({ video, sound, title, large = false, preview = false, revisi
 
 function Tile({ member, me, remove }: { member: Participant; me?: boolean; remove?: () => void }) {
   const { tracks, stats } = member
-  return <article className="party-tile">
+  return <article className="party-tile" data-self={me}>
     <div className="party-face">
       {!tracks.camera && <span>{Array.from(member.name)[0]?.toUpperCase()}</span>}
-      <LiveTrack revision={member.revision} title={member.name} video={tracks.camera} sound={me ? undefined : tracks.mic}/>
+      <LiveTrack preview={me} revision={member.revision} title={member.name} video={tracks.camera} sound={me ? undefined : tracks.mic}/>
       {remove && <button title={'Remove ' + member.name} aria-label={'Remove ' + member.name} onClick={remove}><X size={16}/></button>}
     </div>
     <strong>{tracks.mic ? <Mic size={15}/> : <MicOff size={15}/>} {member.name} {me ? '· You' : member.id === 'host' ? '· Host' : ''}</strong>
@@ -57,6 +59,7 @@ function QueueVideo({ item, room, next }: { item: Item; room: Party; next: () =>
   const [audio, setAudio] = useState<AudioContext>()
   const [starting, setStarting] = useState(true)
   useEffect(() => {
+    if (typeof item.source === 'string') return
     const el = player.current!
     const active = new AbortController()
     const stop = active.signal
@@ -91,7 +94,8 @@ function QueueVideo({ item, room, next }: { item: Item; room: Party; next: () =>
     const error = () => fail('Could not play this source. Choose another format or source that allows browser playback.')
     el.addEventListener('playing',playing)
     el.addEventListener('error',error)
-    void openPartySource(el,item,stop,fail).catch(error)
+    const url = URL.createObjectURL(item.source)
+    el.src = url
     return () => {
       el.removeEventListener('playing',playing)
       el.removeEventListener('error',error)
@@ -99,6 +103,7 @@ function QueueVideo({ item, room, next }: { item: Item; room: Party; next: () =>
       if (capture) room.publish({screen:undefined,sound:undefined})
       capture?.getTracks().forEach(track => track.stop())
       active.abort()
+      URL.revokeObjectURL(url)
       el.pause()
       el.removeAttribute('src')
       el.load()
@@ -114,14 +119,9 @@ function QueueVideo({ item, room, next }: { item: Item; room: Party; next: () =>
   </>
 }
 
-const samples: Item[] = [
-  { label: 'Afterglow', source: '/demo/afterglow.mp4' },
-  { label: 'Tide', source: '/demo/tide.mp4' },
-  { label: 'Twilight', source: '/demo/twilight.mp4' },
-]
-
 export function Studio({ room, view }: { room: Party; view: PartyView }) {
-  const { local, members } = view
+  const { local, members, watch } = view
+  const [copy,setCopy] = useState<{id:string;item:Item}>()
   const [busy, wait] = useState('')
   const [warning, warn] = useState('')
   const [items, load] = useState<Item[]>([])
@@ -133,7 +133,7 @@ export function Studio({ room, view }: { room: Party; view: PartyView }) {
   const input = useRef<HTMLInputElement>(null)
   const presenting = members.filter(m => m.tracks.screen || m.hasQueue)
   const active = presenting.find(m => m.id === chosen) || presenting[0]
-  const sharing = !!local.screen || !!items.length
+  const sharing = !!local.screen || !!items.length && !items[index].media
 
   async function toggle(key: 'mic' | 'camera' | 'screen') {
     warn('')
@@ -181,79 +181,100 @@ export function Studio({ room, view }: { room: Party; view: PartyView }) {
     } finally { wait('') }
   }
 
-  function queue(list: Item[]) {
-    if (!list.length) return
+  function stop() {
+    if (room.hosting) room.present()
+    room.setQueue(false)
+    load([])
+    if (local.screen || local.sound) room.publish({screen:undefined,sound:undefined})
+  }
+
+  function start(list:Item[], n:number) {
+    const item = list[n]
+    if (!item) return
     warn('')
     browse(false)
+    if (item.media) {
+      if (!room.hosting) {
+        if (!watch || item.media.kind !== watch.media.kind || item.media.episode !== watch.media.episode ||
+            item.media.season !== watch.media.season) {
+          warn('Choose the same type of stream and episode as the host.')
+          return
+        }
+        setCopy({id:watch.id,item})
+        return
+      }
+      try { room.present(item.media) } catch { warn('Unable to start this title. Choose a different source.'); return }
+    } else if (typeof item.source === 'string' || room.currentWatch) return
     if (local.screen || local.sound) room.publish({screen:undefined,sound:undefined})
-    renew(n => n+1)
-    select(0)
-    room.setQueue(true)
+    room.setQueue(!item.media)
+    renew(g => g+1)
+    select(n)
     load(list)
+  }
+
+  function next() {
+    if (auto && index+1 < items.length) start(items,index+1)
+    else stop()
   }
 
   const me = { id: room.self, name: room.name, connected: true, tracks: local }
   return <section className="party-studio">
-    {library && <PartyLibrary close={() => browse(false)} start={queue}/>}
-    <div className="party-controls">
+    {library && <PartyLibrary close={() => browse(false)} start={list => start(list,0)}/>}
+    {warning && <p role="alert">{warning}</p>}
+    {watch ? <DirectPlayer key={watch.id} room={room} watch={watch}
+      local={room.hosting ? items[index] : copy?.id === watch.id ? copy.item : undefined}
+      choose={() => browse(true)} end={next} stop={stop}/> :
+      <div className="party-stage">
+        {items[index]?.source instanceof File ? <QueueVideo key={generation + '-' + index} item={items[index]} room={room} next={next}/> :
+          local.screen ? <div className="party-empty">
+            <MonitorUp/><h2>Sharing {local.sound ? 'video and audio' : 'video'}</h2>
+            <p>Everyone can see the selected surface. Control playback in its original tab.</p>
+          </div> : active && !active.tracks.screen ?
+            <div className="party-empty" role="status"><Clapperboard/><h2>Loading the next video…</h2></div> :
+          active ? <LiveTrack title={active.name + '’s shared video'} large revision={active.revision} video={active.tracks.screen} sound={active.tracks.sound}/> :
+          <div className="party-empty"><Clapperboard/>
+            <h2>{room.hosting ? 'Choose what to watch' : 'Waiting for the host to choose a stream'}</h2>
+            <p>Each device plays directly from its own source. Choose your own audio and subtitles while the host controls playback.</p>
+            {room.hosting && <div className="party-row">
+              <button className="party-primary" disabled={!!busy} onClick={() => browse(true)}><Library size={18}/> Choose from my library</button>
+              <button disabled={!!busy} onClick={() => start([
+                ...queueForSource('movies',demoTitles('movies')[0]), ...queueForSource('series',demoTitles('series')[0]),
+              ],0)}>Try a three-clip queue</button>
+            </div>}
+          </div>}
+      </div>}
     <div className="party-row party-tools">
-      <button className="party-primary party-library" disabled={!!busy} onClick={() => browse(true)}><Library/> Choose from my library</button>
       <button disabled={!!busy && !local.mic} aria-pressed={!!local.mic} onClick={() => toggle('mic')}>
         {local.mic ? <Mic/> : <MicOff/>} Mic {local.mic ? 'on' : 'off'}</button>
       <button disabled={!!busy && !local.camera} aria-pressed={!!local.camera} onClick={() => toggle('camera')}>
         {local.camera ? <Camera/> : <CameraOff/>} Camera {local.camera ? 'on' : 'off'}</button>
-      <button disabled={!!busy && !sharing} aria-pressed={sharing} onClick={() => toggle('screen')}>
-        {sharing ? <Square/> : <MonitorUp/>}{sharing ? 'Stop sharing' : 'Share tab or screen'}</button>
-      <button disabled={!!busy || sharing} onClick={() => input.current?.click()}><Film/> Share videos</button>
+      {room.hosting && (watch || sharing || active) &&
+        <button disabled={!!busy} onClick={() => browse(true)}><Library/> Choose from my library</button>}
+      {room.hosting && watch && <button onClick={stop}><Square/> Stop playback</button>}
+      {(!watch || sharing) && <button disabled={!!busy && !sharing} aria-pressed={sharing} onClick={() => toggle('screen')}>
+        {sharing ? <Square/> : <MonitorUp/>}{sharing ? 'Stop sharing' : 'Share tab or screen'}</button>}
+      {!watch && !sharing && <button disabled={!!busy} onClick={() => input.current?.click()}><Film/> Share videos</button>}
       <input ref={input} type="file" accept="video/*" multiple hidden onChange={e => {
         const files = Array.from(e.currentTarget.files || []).sort((a,b) => a.name.localeCompare(b.name, undefined, { numeric: true }))
-        queue(files.map(file => ({ label: file.name, source: file })))
+        start(files.map(file => ({ label: file.name, source: file })),0)
         e.currentTarget.value = ''
       }}/>
+      {items.length > 1 && <>
+        <label><input type="checkbox" checked={auto} onChange={e => autoplay(e.target.checked)}/> Autoplay</label>
+        <button disabled={index + 1 >= items.length} onClick={() => start(items,index+1)}>Next <SkipForward/></button>
+      </>}
+      {!watch && !sharing && presenting.map(person => <button key={person.id} aria-pressed={active.id === person.id}
+        onClick={() => setChosen(person.id)}>Watching {person.name}</button>)}
+      {!watch && !sharing && active?.tracks.screen && <button onClick={() => room.catchUp(active.id)}>Catch up to live</button>}
     </div>
-    {local.camera && <div className="party-face party-self">
-      <LiveTrack preview title="Your camera preview" video={local.camera}/>
-      <small>You</small>
-    </div>}
-    </div>
-    {warning && <p role="alert">{warning}</p>}
-    <div className="party-body">
-      <div>
-        <div className="party-stage">
-          {items.length > 0 ? <QueueVideo key={generation + '-' + index} item={items[index]} room={room} next={() => {
-            if (auto && index + 1 < items.length) select(index + 1)
-            else room.setQueue(false)
-          }}/> : local.screen ? <div className="party-empty">
-            <MonitorUp/><h2>Sharing {local.sound ? 'video and audio' : 'video'}</h2>
-            <p>Everyone in this room can see the selected surface. Control playback in its original tab.</p>
-          </div> : active && !active.tracks.screen ?
-            <div className="party-empty" role="status"><Clapperboard/><h2>Loading the next video…</h2></div> : active ? <LiveTrack title={active.name + '’s shared video'} large revision={active.revision} video={active.tracks.screen} sound={active.tracks.sound}/> :
-            <div className="party-empty"><Clapperboard/>
-              <h2>Choose what to watch</h2>
-              <p>Choose a live channel, movie or episode from your library. Everyone in the room will see and hear the same stream.</p>
-              <p>You can also share a tab or queue videos from your device.</p>
-              <button disabled={!!busy} onClick={() => queue(samples)}>Try a three-clip queue</button>
-            </div>}
-        </div>
-        {!!items.length && <div className="party-queue">
-          <div className="party-row">
-            <strong>{items[index].live ? 'Live' : 'Playing'} · {items[index].label}</strong>
-            {items.length > 1 && <label><input type="checkbox" checked={auto} onChange={e => autoplay(e.target.checked)}/> Autoplay</label>}
-            {items.length > 1 && <button disabled={index + 1 >= items.length} onClick={() => { room.setQueue(true); select(index + 1) }}>Next <SkipForward size={15}/></button>}
-          </div>
-          {items.length > 1 && items.map((item,n) => <button key={n} aria-pressed={n === index} onClick={() => { room.setQueue(true); select(n) }}>{n+1}. {item.label}</button>)}
-        </div>}
-        {!sharing && presenting.length > 0 && <div className="party-row">
-          {presenting.map(person => <button key={person.id} aria-pressed={active.id === person.id}
-            onClick={() => setChosen(person.id)}>Watching {person.name}</button>)}
-          {active?.tracks.screen && <button onClick={() => room.catchUp(active.id)}>Catch up to live</button>}
-        </div>}
-        <p className="network-note">Camera sharing targets 12 fps or less. Each connection adapts to loss and jitter. Use headphones for shared audio. Only share media you’re allowed to show.</p>
-      </div>
-      <aside className="party-people">
-        {!local.camera && <Tile me member={me}/>}
-        {members.map(m => <Tile key={m.id} member={m} remove={room.hosting ? () => room.drop(m.id) : undefined}/>)}
-      </aside>
-    </div>
+    <aside className="party-people" aria-label="Participants">
+      <Tile me member={me}/>
+      {members.map(m => <Tile key={m.id} member={m} remove={room.hosting ? () => room.drop(m.id) : undefined}/>)}
+    </aside>
+    {items.length > 1 && <details className="party-queue">
+      <summary>Queue · {index+1} of {items.length} · {items[index].label}</summary>
+      {items.map((item,n) => <button key={n} aria-pressed={n === index} onClick={() => start(items,n)}>{n+1}. {item.label}</button>)}
+    </details>}
+    <p className="network-note">Use headphones to avoid echo. Share only media you’re allowed to show.</p>
   </section>
 }

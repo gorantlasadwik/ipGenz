@@ -3,6 +3,8 @@ import { cleanName, decodePacket, encodePacket, gather, isSession, maxGuests, va
 
 import { DirectRoutes, type SendRoutes } from './partyPaths'
 
+import { advance, elapsed, HostClock, validWatch, type Watch, type Selection, type WatchCommand } from './partyTimeline'
+
 export type Slot = 'mic' | 'camera' | 'screen' | 'sound'
 const slots: Slot[] = ['mic','camera','screen','sound']
 const host = 'host'
@@ -18,7 +20,7 @@ export type Participant = {
   cameraKbps?: number
   tracks: Media
 }
-export type PartyView = { members: Participant[]; local: Media; notice: string; ended: boolean }
+export type PartyView = { watch?: Watch; members: Participant[]; local: Media; notice: string; ended: boolean }
 type Peer = {
   pc: RTCPeerConnection
   channel?: RTCDataChannel
@@ -65,9 +67,47 @@ export class Party {
 
   get hosting() { return this.self === host }
 
+  private clock = new HostClock()
+  private timeline?: Watch
+
+  get currentWatch() { return this.timeline }
+
+  position() {
+    return this.timeline ? elapsed(this.timeline, this.clock.now(Date.now())) : 0
+  }
+
+  present(media?: Selection) {
+    if (!this.hosting || this.closed) return
+    if (!media) this.timeline = undefined
+    else {
+      const { kind,title,year,season,episode,feed,sample } = media
+      const next = {media:{kind,title,year,season,episode,feed,sample}, id:id(), revision:0, at:Date.now(), paused:false, seconds:0, rate:1}
+      if (!validWatch(next)) throw Error('Unsupported title')
+      this.timeline = next
+    }
+    this.broadcast()
+  }
+
+  command(session: string, change: WatchCommand) {
+    if (!this.hosting || this.closed || this.timeline?.id !== session) return
+    const next = advance(this.timeline,change,Date.now())
+    if (next === this.timeline) return
+    this.timeline = next
+    this.broadcast()
+  }
+
+  private sync(peer: Peer) {
+    if (this.hosting && peer.info.connected) this.send(peer, {type:'watch', state:this.timeline ?? null})
+  }
+
+  private broadcast() {
+    for (const peer of this.peers.values()) this.sync(peer)
+    this.emit()
+  }
+
   private emit() {
     if (!this.closed) this.update({
-      local: { ...this.local }, ended: false, notice: this.notice,
+      watch: this.timeline, local: { ...this.local }, ended: false, notice: this.notice,
       members: [...this.peers.values()].filter(peer => peer.info.id !== this.pending).map(peer => ({ ...peer.info })),
     })
   }
@@ -229,7 +269,7 @@ export class Party {
   }
 
   private probe(peer: Peer) {
-    this.send(peer, { type: 'ping', nonce: peer.nonce })
+    this.send(peer, { type: 'ping', nonce: peer.nonce, sent:Date.now() })
   }
 
   private tick(peer: Peer) {
@@ -248,6 +288,7 @@ export class Party {
     peer.repairing = false
     if (!first && !recovered) return
     peer.info.connected = true
+    this.sync(peer)
     if (peer.info.id === host) this.joined = true
     peer.info.reconnecting = false
     this.notice = ''
@@ -402,9 +443,21 @@ export class Party {
       this.matchingCode = msg.code
       return
     }
-    if (msg?.type === 'ping' && validId(msg.nonce)) return this.send(peer, { type: 'pong', nonce:msg.nonce })
-    if (msg?.type === 'pong' && msg.nonce === peer.nonce) return this.confirmed(peer)
-    if (msg?.type === 'sync') return this.presence(peer)
+    if (msg?.type === 'watch' && from === host) {
+      if (msg.state !== null && !validWatch(msg.state)) return
+      if (msg.state && this.timeline && this.timeline.id === msg.state.id && this.timeline.revision >= msg.state.revision) return
+      this.timeline = msg.state ?? undefined
+      this.emit()
+      return
+    }
+    if (msg?.type === 'ping' && validId(msg.nonce)) {
+      return this.send(peer, { type:'pong', nonce:msg.nonce, sent:msg.sent, clock:Date.now() })
+    }
+    if (msg?.type === 'pong' && msg.nonce === peer.nonce) {
+      if (from === host) this.clock.record(msg.sent,msg.clock,Date.now())
+      return this.confirmed(peer)
+    }
+    if (msg?.type === 'sync') { this.sync(peer); return this.presence(peer) }
     if (msg?.type === 'feedback' && Number.isFinite(msg.loss) && Number.isFinite(msg.jitter) &&
         msg.loss >= 0 && msg.loss <= 100 && msg.jitter >= 0 && msg.jitter <= 60000) {
       const before = peer.quality.level

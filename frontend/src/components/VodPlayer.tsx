@@ -11,7 +11,10 @@ import {
 import { api } from '@/lib/api'
 import { isHls, preferNativeHls } from '@/lib/secureMedia'
 
+import type { RoomControls } from '@/lib/partyTimeline'
+
 interface VodPlayerProps {
+  party?: RoomControls
   src: string
   rawUrl?: string
   contentType: 'MOVIE' | 'EPISODE'
@@ -47,7 +50,7 @@ export const VodPlayer: React.FC<VodPlayerProps> = ({
   onClose,
   seriesData,
   onPlayEpisode,
-  durationSec
+  durationSec, party
 }) => {
   const videoRef = useRef<HTMLVideoElement>(null)
   const containerRef = useRef<HTMLDivElement>(null)
@@ -130,7 +133,7 @@ export const VodPlayer: React.FC<VodPlayerProps> = ({
   // 1. Dynamic script injection for Shaka Player
   useEffect(() => {
     const savedSpeed = localStorage.getItem('vod-playback-speed')
-    if (savedSpeed) setPlaybackSpeed(parseFloat(savedSpeed))
+    if (savedSpeed && !party) setPlaybackSpeed(parseFloat(savedSpeed))
     if (getPlaybackType(rawUrl, src, false) !== 'shaka') return
 
     const scriptId = 'shaka-player-script'
@@ -205,7 +208,7 @@ export const VodPlayer: React.FC<VodPlayerProps> = ({
   // 3. Load Continue Watching Position from API
   useEffect(() => {
     const profileId = localStorage.getItem('profileId')
-    if (!profileId || contentId.startsWith('local-')) return
+    if (party || !profileId || contentId.startsWith('local-')) return
 
     api.getContinueWatching(profileId).then(items => {
       const match = items.find((item: any) => item.contentId === contentId)
@@ -418,6 +421,7 @@ export const VodPlayer: React.FC<VodPlayerProps> = ({
 
   // 6. Action handlers
   const handlePlayPause = () => {
+    if (party) return party.toggle()
     if (!videoRef.current) return
     if (isPlaying) {
       videoRef.current.pause()
@@ -440,6 +444,7 @@ export const VodPlayer: React.FC<VodPlayerProps> = ({
   const handleSeek = (e: React.ChangeEvent<HTMLInputElement>) => {
     if (!videoRef.current) return
     const val = parseFloat(e.target.value)
+    if (party) return party.seek(val)
     setCurrentTime(val)
     
     // If we are transcoding, native seeking will break the FFmpeg pipe.
@@ -456,6 +461,7 @@ export const VodPlayer: React.FC<VodPlayerProps> = ({
     let newTime = videoRef.current.currentTime + seconds
     if (newTime < 0) newTime = 0
     if (newTime > duration) newTime = duration
+    if (party) return party.seek(newTime)
     videoRef.current.currentTime = newTime
     setCurrentTime(newTime)
     triggerControlsVisibility()
@@ -504,6 +510,7 @@ export const VodPlayer: React.FC<VodPlayerProps> = ({
 
   // 8. Custom Playback Speed
   const changeSpeed = (speed: number) => {
+    if (party) { if (party.host) { party.speed(speed); setPlaybackSpeed(speed) } return }
     if (videoRef.current) {
       videoRef.current.playbackRate = speed
       setPlaybackSpeed(speed)
@@ -587,6 +594,7 @@ export const VodPlayer: React.FC<VodPlayerProps> = ({
   }
 
   function finishEpisode() {
+    if (party) return party.ended()
     if (contentType === 'EPISODE' && nextEpisode && prefs.autoNext && !cancelled.current)
       onPlayEpisode?.(nextEpisode)
   }
@@ -614,6 +622,7 @@ export const VodPlayer: React.FC<VodPlayerProps> = ({
   // 13. Keyboard Shortcuts
   useEffect(() => {
     const handleKeydown = (e: KeyboardEvent) => {
+      if (party && (!containerRef.current?.contains(document.activeElement) || document.activeElement?.tagName === 'BUTTON')) return
       const activeEl = document.activeElement
       if (activeEl && (activeEl.tagName === 'INPUT' || activeEl.tagName === 'SELECT' || activeEl.tagName === 'TEXTAREA')) {
         return // Ignore keyboard hotkeys while inputting text
@@ -691,7 +700,7 @@ export const VodPlayer: React.FC<VodPlayerProps> = ({
       const diffTime = Date.now() - touchStartRef.current.time
 
       // Double tap skip detection:
-      if (diffTime < 250 && Math.abs(diffX) < 15 && Math.abs(diffY) < 15) {
+      if (!party && diffTime < 250 && Math.abs(diffX) < 15 && Math.abs(diffY) < 15) {
         const width = containerRef.current?.clientWidth || 0
         const tapX = e.changedTouches[0].clientX
         if (tapX < width / 3) {
@@ -769,6 +778,7 @@ export const VodPlayer: React.FC<VodPlayerProps> = ({
   return (
     <div 
       ref={containerRef}
+      tabIndex={party ? 0 : undefined}
       onMouseMove={triggerControlsVisibility}
       onTouchStart={handleTouchStart}
       onTouchEnd={handleTouchEnd}
@@ -796,10 +806,10 @@ export const VodPlayer: React.FC<VodPlayerProps> = ({
             setLocalDuration(videoRef.current.duration)
           }
         }}
-        autoPlay={src === rawUrl && !resumePrompt.show}
+        autoPlay={src === rawUrl && !resumePrompt.show && !party?.paused()}
         onPlay={() => setIsPlaying(true)}
         onPause={() => setIsPlaying(false)}
-        onClick={handlePlayPause}
+        onClick={handlePlayPause} title={party ? (party.host ? (party.paused() ? "Play for everyone" : "Pause for everyone") : "Sync my player") : undefined}
         className={`bg-black cursor-pointer pointer-events-auto transition-all w-full h-full object-contain`}
         playsInline
       />
@@ -882,6 +892,7 @@ export const VodPlayer: React.FC<VodPlayerProps> = ({
         <div className="p-6 flex items-center justify-between pointer-events-auto">
           <div className="flex items-center gap-4">
             <button 
+              disabled={!!party && !party.host} title={party ? "Stop room playback" : "Back"}
               onClick={onClose}
               className="p-2.5 bg-white/5 border border-white/10 hover:bg-white/15 text-white rounded-full transition shadow-lg"
             >
@@ -920,7 +931,7 @@ export const VodPlayer: React.FC<VodPlayerProps> = ({
         <div className="flex justify-center items-center gap-10 md:gap-16 pointer-events-auto my-auto">
           {/* Skip Back 10s */}
           <button 
-            onClick={() => handleSkip(-10)}
+            disabled={!!party && !party.host} onClick={() => handleSkip(-10)}
             className="p-4 bg-white/5 hover:bg-white/10 border border-white/10 text-zinc-300 hover:text-white rounded-full transition shadow-xl transform active:scale-95"
             title="Rewind 10s"
           >
@@ -929,7 +940,7 @@ export const VodPlayer: React.FC<VodPlayerProps> = ({
 
           {/* Central Play/Pause button */}
           <button 
-            onClick={handlePlayPause}
+            onClick={handlePlayPause} title={party ? (party.host ? (party.paused() ? "Play for everyone" : "Pause for everyone") : "Sync my player") : undefined}
             className="p-6 bg-primary hover:bg-primary/95 text-white rounded-full transition shadow-2xl transform hover:scale-105 active:scale-95 shadow-primary/30"
           >
             {isPlaying ? <Pause size={36} className="fill-current" /> : <Play size={36} className="fill-current ml-1" />}
@@ -937,7 +948,7 @@ export const VodPlayer: React.FC<VodPlayerProps> = ({
 
           {/* Skip Forward 10s */}
           <button 
-            onClick={() => handleSkip(10)}
+            disabled={!!party && !party.host} onClick={() => handleSkip(10)}
             className="p-4 bg-white/5 hover:bg-white/10 border border-white/10 text-zinc-300 hover:text-white rounded-full transition shadow-xl transform active:scale-95"
             title="Fast Forward 10s"
           >
@@ -955,7 +966,7 @@ export const VodPlayer: React.FC<VodPlayerProps> = ({
               min={0}
               max={isFinite(duration) && duration > 0 ? duration : 100}
               value={isFinite(currentTime) ? currentTime : 0}
-              onChange={handleSeek}
+              disabled={!!party && !party.host} onChange={handleSeek}
               className="flex-1 accent-primary bg-white/10 rounded-lg appearance-none h-1.5 cursor-pointer outline-none hover:bg-white/20 transition"
             />
             <span className="text-xs font-mono text-zinc-300 min-w-[50px]">{getRemainingTime()}</span>
@@ -966,7 +977,7 @@ export const VodPlayer: React.FC<VodPlayerProps> = ({
             {/* Left Hand Controls: volume, aspect, details info */}
             <div className="flex items-center gap-4">
               <button 
-                onClick={handlePlayPause}
+                onClick={handlePlayPause} title={party ? (party.host ? (party.paused() ? "Play for everyone" : "Pause for everyone") : "Sync my player") : undefined}
                 className="text-zinc-300 hover:text-white transition"
               >
                 {isPlaying ? <Pause size={20} /> : <Play size={20} />}
@@ -1136,7 +1147,7 @@ export const VodPlayer: React.FC<VodPlayerProps> = ({
                 <button 
                   onClick={() => setActiveMenu(activeMenu === 'subtitles' ? 'none' : 'subtitles')}
                   className="text-xs bg-white/5 border border-white/10 rounded-md px-2 py-1 text-zinc-300 hover:text-white transition"
-                  title="Playback Speed"
+                  disabled={!!party && !party.host} title="Playback Speed"
                 >
                   Speed: {playbackSpeed}x
                 </button>

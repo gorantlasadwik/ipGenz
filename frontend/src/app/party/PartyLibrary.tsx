@@ -101,7 +101,7 @@ export function PartyLibrary({ close, start }: { close: () => void; start: (item
       <h2>{episodes ? 'Choose an episode' : source ? 'Choose a source' : 'Choose a stream'}</h2>
       <button aria-label="Close library" onClick={close}><X size={17}/></button>
     </div>
-    <p>Choose a title to start sharing its video and sound. Your library stays private.</p>
+    <p>Each person streams directly. Private titles need a matching playlist on each device.</p>
     {!source && !episodes && <>
       <div className="party-tabs">{(Object.keys(labels) as Kind[]).map(k => <button key={k} aria-pressed={k === kind}
         onClick={() => reset(k)}>{labels[k]}</button>)}</div>

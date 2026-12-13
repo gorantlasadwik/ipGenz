@@ -16,7 +16,9 @@ import styles from './player.module.css'
 const titles = { settings: 'Playback', audio: 'Audio', quality: 'Quality', captions: 'Captions' }
 type Menu = keyof typeof titles
 
-type PlayerProps = { source: string; channelName: string; recording?: boolean; file?: File; preferBrowserHls?: boolean; bufferedHttp?: boolean }
+import type { RoomControls } from '@/lib/partyTimeline'
+
+type PlayerProps = { party?:RoomControls; source: string; channelName: string; recording?: boolean; file?: File; preferBrowserHls?: boolean; bufferedHttp?: boolean }
 
 export function LiveEngine(props: PlayerProps) {
   return <Playback key={props.source} {...props} />
@@ -50,7 +52,7 @@ function Playback(props: PlayerProps) {
 
 // Native video keeps the system's inline, fullscreen, audio and caption controls.
 // An explicit engine switch unmounts the previous player before reading any bytes.
-function DevicePlayer({ source, channelName, bufferedHttp, onAdvanced, onLive }: PlayerProps & { onAdvanced?: () => void; onLive?: () => void }) {
+function DevicePlayer({ party, source, channelName, bufferedHttp, onAdvanced, onLive }: PlayerProps & { onAdvanced?: () => void; onLive?: () => void }) {
   const ref = useRef<HTMLVideoElement>(null)
   const [failed, setFailed] = useState(false)
   const [attempt, setAttempt] = useState(0)
@@ -78,7 +80,8 @@ function DevicePlayer({ source, channelName, bufferedHttp, onAdvanced, onLive }:
         }
         const hls = new Hls(bufferedHttp ? bufferedLiveConfig : { lowLatencyMode: false, maxLiveSyncPlaybackRate: 1, backBufferLength: 30 })
         const cleanup = bufferedHttp ? bufferedPlayback(hls, Hls.Events, video, setStatus, setStats, fail) : undefined
-        destroy = () => { cleanup?.(); hls.destroy() }
+        party?.attachHls(hls)
+        destroy = () => { if (party?.hls === hls) party.attachHls(); cleanup?.(); hls.destroy() }
         hls.on(Hls.Events.ERROR, (_, event) => { if (event.fatal) fail() })
         hls.loadSource(source)
         hls.attachMedia(video)
@@ -92,7 +95,7 @@ function DevicePlayer({ source, channelName, bufferedHttp, onAdvanced, onLive }:
       video.removeAttribute('src')
       video.load()
     }
-  }, [source, attempt, bufferedHttp, onAdvanced])
+  }, [source, attempt, bufferedHttp, onAdvanced, party])
 
   return (
     <div className={styles.player}>
@@ -113,12 +116,21 @@ function DevicePlayer({ source, channelName, bufferedHttp, onAdvanced, onLive }:
   )
 }
 
-function AdvancedPlayer({ source, channelName, recording = false, onDevice, onConvert, onLive, file }: PlayerProps & {
+function AdvancedPlayer({ party, source, channelName, recording = false, onDevice, onConvert, onLive, file }: PlayerProps & {
   onDevice: () => void; onConvert?: () => void; onLive?: () => void
 }) {
-  const live = useLive(source, recording, file)
+  const live = useLive(source, recording, file, party)
+  useEffect(() => {
+    if (!party) return
+    party.attachDecoder({
+      ready:live.status === 'live' && !live.switching, paused:live.paused, duration:live.duration,
+      elapsed:live.mediaTime, toggle:live.togglePause, seek:live.seek, restart:live.restart,
+    })
+    return () => party.attachDecoder()
+  })
   function action() {
     if (status === 'stopped' || status === 'error') live.restart()
+    else if (party) party.toggle()
     else if (recording) void live.togglePause()
     else live.stop()
   }
@@ -363,14 +375,14 @@ function AdvancedPlayer({ source, channelName, recording = false, onDevice, onCo
       )}
 
       <div className={styles.bar}>
-        <button title={recording ? (stopped || live.paused ? 'Play' : 'Pause') : stopped ? 'Play live' : 'Stop playback'} onClick={() => { setMenu(undefined); action() }}>
-          {stopped || live.paused ? <Play fill="currentColor" /> : recording ? <Pause fill="currentColor" /> : <Square size={16} fill="currentColor" />}</button>
+        <button title={party && !stopped ? party.host ? party.paused() ? 'Play for everyone' : 'Pause for everyone' : 'Sync my player' : recording ? (stopped || live.paused ? 'Play' : 'Pause') : stopped ? 'Play live' : 'Stop playback'} onClick={() => { setMenu(undefined); action() }}>
+          {stopped || live.paused ? <Play fill="currentColor" /> : recording || party ? <Pause fill="currentColor" /> : <Square size={16} fill="currentColor" />}</button>
         <button title={audioLabel} onClick={mute}>{muted ? <VolumeX /> : <Volume2 />}</button>
         <input aria-label="Volume" type="range" min="0" max="1" step="0.01" value={muted ? 0 : live.volume}
           onChange={e => { if (live.suspended) void live.enableAudio(); live.setVolume(Number(e.target.value)) }} />
         {recording && live.duration > 0 && (
           <input type="range" aria-label="Seek" min={0} max={live.duration} step={1} value={Math.min(live.position, live.duration)}
-            style={{ flex: 1, minWidth: 40, margin: '0 12px' }} onChange={event => live.seek(Number(event.target.value))} />
+            style={{ flex: 1, minWidth: 40, margin: '0 12px' }} disabled={!!party && !party.host} onChange={event => party ? party.seek(Number(event.target.value)) : live.seek(Number(event.target.value))} />
         )}
         {!recording && status === 'live' && <button className={styles.live} title="Jump to live edge" onClick={live.restart}><Radio /> LIVE</button>}
         {(!recording || !live.duration) && <div className={styles.spacer} />}

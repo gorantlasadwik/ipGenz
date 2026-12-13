@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import type { RoomControls } from '@/lib/partyTimeline'
 import { prepareQueue, asInput } from './liveQueue'
 import { mediaConverter } from '@/lib/mediaConversion'
 import { createDecoder, getDecoder, readMedia, type Decoder, type MediaInfo, type TrackKind } from './decoder'
 
 type Status = 'loading' | 'live' | 'buffering' | 'reconnecting' | 'stopped' | 'error'
 
-export function useLive(source: string, recording = false, file?: File) {
+export function useLive(source: string, recording = false, file?: File, party?:RoomControls) {
   const [paused, setPaused] = useState(false)
   const pauseRef = useRef(false)
   const pendingSeek = useRef<Promise<void> | null>(null)
@@ -241,6 +242,7 @@ export function useLive(source: string, recording = false, file?: File) {
           release()
           setMedia(undefined)
           setStatus('stopped')
+          party?.ended()
         })
         session.on('resume', () => { if (!closed) setSuspended(true) })
         session.on('audioContextRunning', () => { if (!closed) setSuspended(false) })
@@ -291,11 +293,11 @@ export function useLive(source: string, recording = false, file?: File) {
       clearTimeout(retry)
       release()
     }
-  }, [source, running, generation, recording, file, software, convertAudio])
+  }, [source, running, generation, recording, file, software, convertAudio, party])
 
   async function togglePause() {
     const player = active.current
-    if (!player || !recording) return
+    if (!player || (!recording && !party)) return
     const next = !pauseRef.current
     try {
       // The decoder cannot resume until the seek has drained its buffers.

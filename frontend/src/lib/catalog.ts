@@ -13,7 +13,7 @@ function clean(value: string) {
 }
 
 // Region, language, channel numbers, editions and release years are significant.
-function identify(kind: Kind, item: CatalogItem) {
+export function identify(kind: Kind, item: Pick<CatalogItem,'name'|'year'>) {
   let name = item.name.normalize('NFKC').trim().replace(/\s+/g, ' ')
   let year = kind === 'live' ? undefined : item.year
   for (;;) {

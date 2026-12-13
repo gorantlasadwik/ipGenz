@@ -180,7 +180,7 @@ export default function PrivateParty() {
       </div>
       {inbox.admitting && <p role="status">Connecting a friend…</p>}
       {inbox.waiting.map(req => <div className="party-row party-request" key={req.id}>
-        <p><strong>{req.name}</strong> wants to join. They’ll receive active audio and video.</p>
+        <p><strong>{req.name}</strong> wants to join. They’ll see the current title and receive active call or screen shares.</p>
         <button disabled={!!inbox.admitting || view.members.length >= maxGuests} className="party-primary"
           onClick={() => session.current?.lobby?.decide(req.id,true)}>Admit</button>
         <button disabled={!!inbox.admitting} onClick={() => session.current?.lobby?.decide(req.id,false)}>Decline</button>
