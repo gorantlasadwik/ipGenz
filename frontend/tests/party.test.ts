@@ -153,8 +153,10 @@ test('catch-up uses sustained playout delay and ignores a transient spike', () =
 })
 
 import { advance, correction, elapsed, HostClock, liveTarget, validWatch, type RoomControls, type Watch } from '../src/lib/partyTimeline'
-import { matchesSelection } from '../src/lib/partyLibrary'
-import { selectTrack } from '../src/lib/partySync'
+import { broadcasts } from '../src/lib/partyBroadcasts'
+import { matchesSelection, resolveSelection } from '../src/lib/partyLibrary'
+import type { Party } from '../src/lib/party'
+import { followRoom, selectTrack } from '../src/lib/partySync'
 
 const film:Watch = {id:crypto.randomUUID(),media:{kind:'movies',title:'Film'},revision:0,at:1000,seconds:0,paused:false,rate:1}
 
@@ -225,4 +227,61 @@ test('local language, subtitle and quality settings never affect a second viewer
   assert.deepEqual(bob,viewer())
   selectTrack(alice,'captions',-1)
   assert.equal(alice.hls?.subtitleDisplay,false)
+})
+
+test('a stalled player and a manual recovery do not send group playback commands', async () => {
+  const env = {window:globalThis.window,document:globalThis.document}
+  const listeners = new EventTarget()
+  Object.assign(globalThis,{window:Object.assign(listeners,{setInterval,clearInterval}),document:new EventTarget()})
+  let position = 24
+  const state = {...film}
+  const room = {currentWatch:state,position:()=>position,command(){assert.fail('Unexpected room command')}}
+  function viewer() {
+    const video = {readyState:4,playbackRate:1,currentTime:24,duration:130,paused:false,dataset:{},
+      pause(){this.paused=true},async play(){this.paused=false}}
+    const stage = Object.assign(new EventTarget(),{querySelector:()=>video})
+    let status = ''
+    const player = followRoom(stage as unknown as HTMLElement,room as unknown as Party,state.id,
+      {} as RoomControls,s => {status=s},()=>{})
+    return {video,player,status:()=>status}
+  }
+  const host = viewer(),guest = viewer()
+  try {
+    guest.video.readyState = 2
+    guest.video.paused = true
+    position = 47
+    host.video.currentTime = 47
+    host.player.follow()
+    guest.player.follow()
+    assert.equal(host.status(),'Following room')
+    assert.equal(guest.status(),'Buffering on this device')
+    assert.equal(guest.video.currentTime,47)
+    await new Promise(resolve=>setImmediate(resolve))
+    guest.video.readyState = 4
+    guest.player.catchUp()
+    assert.equal(guest.status(),'Following room')
+    for (const paused of [true,false]) {
+      state.paused = paused
+      state.revision++
+      for (const client of [host,guest]) {
+        client.player.follow()
+        assert.equal(client.video.paused,paused)
+      }
+    }
+  } finally {
+    host.player.destroy()
+    guest.player.destroy()
+    Object.assign(globalThis,env)
+  }
+})
+
+test('public broadcasts resolve from the local directory without an account or a shared URL',async () => {
+  for (const channel of broadcasts()) {
+    const [{media}] = queueForSource('live',channel)
+    assert.ok(media && validWatch({...film,media}))
+    assert.equal(JSON.stringify(media).includes('https:'),false)
+    const guest = await resolveSelection(media,new AbortController().signal)
+    assert.equal(guest.source,channel.streamUrl)
+  }
+  assert.equal(validWatch({...film,media:{kind:'live',title:'TV',feed:'dw:unknown'}}),false)
 })

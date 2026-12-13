@@ -360,6 +360,38 @@ export const VodPlayer: React.FC<VodPlayerProps> = ({
     }
   }, [contentId, contentType])
 
+  // Native HLS (including Safari) exposes real track lists outside Shaka.
+  // Keep native track selections on this element, never in the room state.
+  useEffect(() => {
+    type NativeAudio = { language:string; label:string; enabled:boolean }
+    const video = videoRef.current as (HTMLVideoElement & {
+      audioTracks?: ArrayLike<NativeAudio> & EventTarget
+    }) | null
+    if (!video || !isFallback) return
+    const audio = video.audioTracks
+    const captions = video.textTracks
+    const refresh = () => {
+      const sounds = Array.from(audio || []).map((track,id) => ({
+        id, track, native:true, language:track.language, label:track.label || track.language || 'Audio '+(id+1),
+      }))
+      const texts = Array.from(captions || []).filter(t => ['captions','subtitles'].includes(t.kind))
+        .map((track,id) => ({id,track,native:true,label:track.label || track.language || 'Subtitles '+(id+1)}))
+      setAudioTracks(sounds)
+      setSubtitleTracks(texts)
+      setCurrentAudio(sounds.find(a=>a.track.enabled) || null)
+      setCurrentSubtitle(texts.find(t=>t.track.mode === 'showing') || null)
+    }
+    const events = ['change','addtrack','removetrack']
+    const lists = [audio,captions]
+    video.addEventListener('loadedmetadata',refresh)
+    for (const list of lists) for (const event of events) list?.addEventListener(event,refresh)
+    refresh()
+    return () => {
+      video.removeEventListener('loadedmetadata',refresh)
+      for (const list of lists) for (const event of events) list?.removeEventListener(event,refresh)
+    }
+  },[isFallback,src])
+
   // Track Parsing logic
   const updateTracks = (player: any) => {
     try {
@@ -544,6 +576,9 @@ export const VodPlayer: React.FC<VodPlayerProps> = ({
     if (shakaPlayerRef.current) {
       shakaPlayerRef.current.selectAudioLanguage(trackObj.language)
       setCurrentAudio(trackObj)
+    } else if (trackObj.native) {
+      for (const a of audioTracks) a.track.enabled = a.track === trackObj.track
+      setCurrentAudio(trackObj)
     } else if (backendAudioTracks.length > 0) {
       // Backend ffprobe track
       setSelectedBackendAudio(trackObj)
@@ -561,6 +596,11 @@ export const VodPlayer: React.FC<VodPlayerProps> = ({
         shakaPlayerRef.current.setTextTrackVisibility(false)
         setCurrentSubtitle(null)
       }
+    } else {
+      for (const sub of subtitleTracks) {
+        if (sub.native) sub.track.mode = sub.track === trackObj?.track ? 'showing' : 'disabled'
+      }
+      setCurrentSubtitle(trackObj)
     }
   }
 
@@ -778,6 +818,7 @@ export const VodPlayer: React.FC<VodPlayerProps> = ({
   return (
     <div 
       ref={containerRef}
+      data-room-vod={party ? true : undefined}
       tabIndex={party ? 0 : undefined}
       onMouseMove={triggerControlsVisibility}
       onTouchStart={handleTouchStart}
@@ -886,6 +927,7 @@ export const VodPlayer: React.FC<VodPlayerProps> = ({
 
       {/* VOD Player Controls Overlay */}
       <div 
+        data-vod-overlay=""
         className={`absolute inset-0 z-30 flex flex-col justify-between bg-gradient-to-t from-black/85 via-black/20 to-black/85 transition-opacity duration-300 pointer-events-none ${showControls ? 'opacity-100' : 'opacity-0'}`}
       >
         {/* Top Header Bar */}
@@ -957,7 +999,7 @@ export const VodPlayer: React.FC<VodPlayerProps> = ({
         </div>
 
         {/* Bottom Bar: Seek & Control Buttons */}
-        <div className="p-6 space-y-4 pointer-events-auto">
+        <div data-vod-footer="" className="p-6 space-y-4 pointer-events-auto">
           {/* Seek Progress Slider */}
           <div className="flex items-center gap-4">
             <span className="text-xs font-mono text-zinc-300 min-w-[50px] text-right">{formatTime(currentTime)}</span>
@@ -1102,12 +1144,12 @@ export const VodPlayer: React.FC<VodPlayerProps> = ({
                           ) : (
                             audioTracks.map((a: any) => (
                               <button
-                                key={a.language}
+                                key={a.native ? a.id : a.language}
                                 onClick={() => selectAudioTrack(a)}
-                                className={`w-full text-left text-xs px-2 py-1.5 rounded flex items-center justify-between transition ${currentAudio?.language === a.language ? 'text-primary font-bold' : 'text-zinc-300 hover:bg-white/5'}`}
+                                className={`w-full text-left text-xs px-2 py-1.5 rounded flex items-center justify-between transition ${(a.native ? currentAudio?.track === a.track : currentAudio?.language === a.language) ? 'text-primary font-bold' : 'text-zinc-300 hover:bg-white/5'}`}
                               >
                                 <span className="truncate pr-1">{a.label}</span>
-                                {currentAudio?.language === a.language && <Check size={12} />}
+                                {(a.native ? currentAudio?.track === a.track : currentAudio?.language === a.language) && <Check size={12} />}
                               </button>
                             ))
                           )}

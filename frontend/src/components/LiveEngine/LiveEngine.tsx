@@ -60,12 +60,13 @@ function DevicePlayer({ party, source, channelName, bufferedHttp, onAdvanced, on
   const [stats, setStats] = useState('')
   useEffect(() => {
     const video = ref.current!
+    delete video.dataset.sourceFailed
     let closed = false
     let destroy = () => {}
     const fail = () => {
       if (closed) return
       if (bufferedHttp && onAdvanced && !video.played.length) onAdvanced()
-      else setFailed(true)
+      else { video.dataset.sourceFailed = "true"; setFailed(true) }
     }
     video.addEventListener('error', fail)
     if (!isHls(source) || preferNativeHls(video)) {
@@ -124,7 +125,7 @@ function AdvancedPlayer({ party, source, channelName, recording = false, onDevic
     if (!party) return
     party.attachDecoder({
       ready:live.status === 'live' && !live.switching, paused:live.paused, duration:live.duration,
-      elapsed:live.mediaTime, toggle:live.togglePause, seek:live.seek, restart:live.restart,
+      speed:live.followRate, elapsed:live.mediaTime, toggle:live.togglePause, seek:live.seek, restart:live.restart,
     })
     return () => party.attachDecoder()
   })

@@ -33,6 +33,8 @@ export interface Decoder {
   }): Promise<void>
   play(): Promise<void>
   pause(): Promise<void>
+  setPlaybackRate(rate:number): void
+  getPlaybackRate(): number
   seek(time: bigint): Promise<void>
   getStats(): {
     videoFrameRenderCount: number

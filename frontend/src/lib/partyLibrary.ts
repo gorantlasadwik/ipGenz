@@ -1,3 +1,4 @@
+import { broadcast } from './partyBroadcasts'
 import { api } from './api'
 import type { CatalogItem, Kind } from './playlists'
 import { publicFeed, safeTitle, type Selection } from './partyTimeline'
@@ -51,6 +52,8 @@ export function matchesSelection(ref:Selection, item:CatalogItem) {
 }
 
 async function publicChannel(feed:string, signal:AbortSignal, skip:string[] = []) {
+  const dw = broadcast(feed)
+  if (dw) return dw.url
   const options = await findDirectoryAlternatives(feed,skip,signal)
   for (const url of options) {
     if (signal.aborted) break

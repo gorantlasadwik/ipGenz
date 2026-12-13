@@ -52,10 +52,13 @@ export function followRoom(stage:HTMLElement, room:Party, id:string, port:RoomCo
         void decoder.toggle().finally(() => { toggling = false })
         return
       }
-      if (!live && decoder.duration > 0 && Math.abs(decoder.elapsed()-position) > (changed || manual ? .2 : 1) &&
-        (changed || manual || now-lastSeek > 2400) && position < decoder.duration) {
-        lastSeek = now
-        decoder.seek(position)
+      if (!live && decoder.duration > 0) {
+        const plan = correction(decoder.elapsed(),position,state.rate,state.paused,false,changed || manual)
+        decoder.speed(plan.rate)
+        if (plan.seek !== undefined && (changed || manual || now-lastSeek > 2400) && position < decoder.duration) {
+          lastSeek = now
+          decoder.seek(position)
+        }
       }
       lastRevision = state.revision
       wasPaused = state.paused
@@ -70,7 +73,8 @@ export function followRoom(stage:HTMLElement, room:Party, id:string, port:RoomCo
       lastSeek = -Infinity
       lastRevision = -1
     }
-    if (!video || video.error) return status(video?.error ? 'Playback unavailable' : 'Opening source')
+    if (!video) return status('Opening source')
+    if (video.error || video.dataset.sourceFailed) return status('Playback unavailable')
     if (state.paused && !video.paused) video.pause()
     if (video.ended && !live && position >= video.duration - .1) return status('Ended')
     if (video.paused && !state.paused && !pending && (manual || !blocked) && (video.readyState > 0 || manual)) {

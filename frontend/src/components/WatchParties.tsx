@@ -5,11 +5,8 @@ import { Copy, Radio, UsersRound, X } from 'lucide-react'
 import { api, type Room } from '@/lib/api'
 import { LiveEngine } from './LiveEngine'
 
-const feeds = [
-  { room: 'world', title: 'DW Español', language: 'Spanish', url: 'https://dwamdstream104.akamaized.net/hls/live/2015530/dwstream104/master.m3u8' },
-  { room: 'arabic', title: 'DW Arabic', language: 'Arabic', url: 'https://dwamdstream103.akamaized.net/hls/live/2015526/dwstream103/master.m3u8' },
-  { room: 'international', title: 'DW Russian', language: 'Russian', url: 'https://dwamdstream110.akamaized.net/hls/live/2017971/dwstream110/master.m3u8' },
-]
+import { feeds } from '@/lib/partyBroadcasts'
+
 const emoji = { heart: '❤️', clap: '👏', wow: '😮' }
 
 export function WatchParties() {

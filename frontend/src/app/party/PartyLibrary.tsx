@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowLeft, ChevronRight, Film, Play, Radio, Search, Tv, X } from 'lucide-react'
 import { buildIndex, catalog, filterSection, type Title } from '@/lib/catalog'
+import { broadcasts } from '@/lib/partyBroadcasts'
 import { demoTitles } from '@/lib/demo'
 import { loadSelection, type PartyItem } from '@/lib/partyLibrary'
 import type { CatalogItem, Kind } from '@/lib/playlists'
@@ -34,7 +35,7 @@ export function PartyLibrary({ close, start }: { close: () => void; start: (item
 
   useEffect(() => {
     let active = true
-    const load = samples ? Promise.resolve(buildIndex(kind, demoTitles(kind))) : catalog(kind)
+    const load = samples ? Promise.resolve(buildIndex(kind, [...demoTitles(kind), ...(kind === 'live' ? broadcasts() : [])])) : catalog(kind)
     load.then(index => { if (active) setTitles(index.all) }).catch(() => {
       if (active) { setTitles([]); warn('Could not load this playlist. Check your sign-in and try again.') }
     })
@@ -114,7 +115,7 @@ export function PartyLibrary({ close, start }: { close: () => void; start: (item
         </select>}
       </div>
       <div className="party-row party-source-mode">
-        {samples && <small>ipGenz samples</small>}
+        {samples && <small>{kind === 'live' ? 'Samples and public live TV' : 'ipGenz samples'}</small>}
         {!signedIn && <a target="_blank" rel="noopener noreferrer" href="/login">Sign in to use your playlists</a>}
         <button onClick={() => {
           const auth = !!localStorage.getItem('token')

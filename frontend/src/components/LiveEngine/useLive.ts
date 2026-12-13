@@ -387,7 +387,13 @@ export function useLive(source: string, recording = false, file?: File, party?:R
     }
   }
 
+  const followRate = useCallback((rate:number) => {
+    const player = active.current
+    if (recording && player && Math.abs(player.getPlaybackRate() - rate) > .01) {
+      player.setPlaybackRate(Math.max(.3,rate))
+    }
+  },[recording])
   const mediaTime = useCallback(() => Number(active.current?.currentTime ?? 0) / 1000, [])
 
-  return { stats, mediaTime, orderedAudio, convertAudio, switchAudioMode, usingSoftware, switchDecoder, paused, togglePause, position, duration, seek, host, status, message, media, switching, select, volume, setVolume, suspended, enableAudio, restart, stop }
+  return { stats, mediaTime, followRate, orderedAudio, convertAudio, switchAudioMode, usingSoftware, switchDecoder, paused, togglePause, position, duration, seek, host, status, message, media, switching, select, volume, setVolume, suspended, enableAudio, restart, stop }
 }

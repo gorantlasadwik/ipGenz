@@ -1,3 +1,4 @@
+import { broadcast } from './partyBroadcasts'
 import type { Kind } from './playlists'
 
 // This is the entire on-wire description. URLs and account/provider IDs never
@@ -33,6 +34,7 @@ export function safeTitle(text: string) {
     text.replace(/[\u0000-\u001f]/g,' ').trim().slice(0,200) || 'Private title'
 }
 export function publicFeed(feed?: string) {
+  if (broadcast(feed)) return feed
   return feed && /^iptv-org:[\w.-]+@[\w.-]+$/.test(feed) ? feed : undefined
 }
 
@@ -123,6 +125,7 @@ export interface RoomControls {
     paused:boolean
     duration:number
     elapsed:()=>number
+    speed:(rate:number)=>void
     toggle:()=>Promise<void>
     seek:(value:number)=>void
     restart:()=>void

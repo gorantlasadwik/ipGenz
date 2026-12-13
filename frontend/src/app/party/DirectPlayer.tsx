@@ -22,6 +22,7 @@ export function DirectPlayer({room,watch,local,choose,end,stop}:Props) {
   const [retry,reload] = useState(0)
   const [advanced,switchPlayer] = useState(false)
   const [status,report] = useState('Opening source')
+  const [attempt,reopen] = useState(0)
   const [tracks,options] = useState<Tracks>()
   const stage = useRef<HTMLDivElement>(null)
   const sync = useRef<ReturnType<typeof followRoom> | undefined>(undefined)
@@ -66,17 +67,25 @@ export function DirectPlayer({room,watch,local,choose,end,stop}:Props) {
     return () => controller.abort()
   },[local,media,retry])
 
+  // A failed connection or browser decoder belongs to this viewer alone.
+  // Retry a fresh player twice, keeping the original room clock and title.
+  useEffect(() => {
+    if (status !== 'Playback unavailable' || attempt >= 2 || !ready) return
+    const timer = setTimeout(() => reopen(n => n+1), 1500 * (attempt+1))
+    return () => clearTimeout(timer)
+  },[status,attempt,ready])
+
   useEffect(() => {
     if (!ready || !stage.current) return
     const follower = followRoom(stage.current,room,id,port,report,options)
     sync.current = follower
     return () => { follower.destroy(); sync.current = undefined }
-  },[ready,room,id,port,advanced])
+  },[ready,room,id,port,advanced,attempt])
   useEffect(() => { sync.current?.follow() },[watch.revision])
 
   const label = media.title + (media.kind === 'series' ? ' · S'+media.season+' E'+media.episode : '')
   return <>
-    {ready ? <div className="room-screen" ref={stage}>
+    {ready ? <div className="room-screen" key={attempt} ref={stage}>
       {media.kind === 'live' || advanced
         ? <LiveEngine party={port} source={ready.url} channelName={ready.item.label}
             recording={media.kind !== 'live' || !!media.sample} preferBrowserHls/>
@@ -95,6 +104,7 @@ export function DirectPlayer({room,watch,local,choose,end,stop}:Props) {
       {host && <button className="party-primary" onClick={port.toggle}>
         {watch.paused ? <><Play size={16}/> Resume for everyone</> : <><Pause size={16}/> Pause for everyone</>}
       </button>}
+      {ready && status === 'Playback unavailable' && <button onClick={() => reopen(n=>n+1)}>Reload on this device</button>}
       {ready && <button disabled={watch.paused} onClick={() => sync.current?.catchUp()}>
         <RefreshCw size={15}/>{status === 'Start on this device' ? status : 'Sync now'}
       </button>}
