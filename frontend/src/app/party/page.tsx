@@ -135,7 +135,7 @@ export default function PrivateParty() {
 
   const count = view.members.filter(m => m.connected && !m.reconnecting).length + 1
   const host = mode === 'host'
-  const waiting = !!room && !room.hosting && !view.members.some(m => m.id === 'host' && m.connected)
+  const waiting = !!room && !room.hosting && !room.joined
 
   return <main className="private-party">
     <header className="party-brand">

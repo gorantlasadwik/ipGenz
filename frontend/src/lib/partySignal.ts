@@ -1,6 +1,7 @@
 export type Packet = {
   room: string
   seat: string
+  reset?: boolean
   title: string
   name: string
   type: 'offer' | 'answer'
@@ -48,7 +49,7 @@ export async function decodePacket(input: string, expected: Packet['type']): Pro
     }
     const p = JSON.parse(pieces.join('') + decoder.decode())
     if (p?.type !== expected || !validId(p.room) || !validId(p.seat) || !isSession(p.sdp)) throw Error()
-    return { room: p.room, seat: p.seat, name: cleanName(p.name, 'Guest'), title: cleanName(p.title, 'Movie night'), type: expected, sdp: p.sdp }
+    return { ...(p.reset === true && { reset:true }), room: p.room, seat: p.seat, name: cleanName(p.name, 'Guest'), title: cleanName(p.title, 'Movie night'), type: expected, sdp: p.sdp }
   } catch {
     throw new Error('The connection message was incomplete. Request to join again.')
   }

@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import { strict as assert } from 'node:assert'
 import { encodePacket, decodePacket, isSession, type Packet } from '../src/lib/partySignal'
-import { adjust, budget, cameraSize, cap, Monitor, openCamera } from '../src/lib/partyQuality'
+import { adjust, budget, cameraSize, cap, Monitor, PlayoutMonitor, openCamera } from '../src/lib/partyQuality'
 import { DirectRoutes } from '../src/lib/partyPaths'
 import { queueForSource } from '../src/lib/partyLibrary'
 import type { CatalogItem } from '../src/lib/playlists'
@@ -137,4 +137,17 @@ test('the party library orders episodes across seasons without publishing playli
   assert.deepEqual(items.map(item=>item.source),[1,2,3].map(n=>episode(n).streamUrl))
   assert.equal(queueForSource('live',{...show,streamUrl:'https://example.org/live.m3u8'})[0].live,true)
   assert.throws(()=>queueForSource('movies',show))
+})
+
+test('catch-up uses sustained playout delay and ignores a transient spike', () => {
+  const monitor = new PlayoutMonitor()
+  const feed = (frames:number,delay:number) => monitor.behind(new Map([['v',{id:'v',type:'inbound-rtp',
+    kind:'video',jitterBufferDelay:delay,jitterBufferEmittedCount:frames}]]) as unknown as RTCStatsReport,frames*40)
+  assert.equal(feed(100,20),false)
+  assert.equal(feed(200,90),false)
+  assert.equal(feed(300,95),false)
+  assert.equal(feed(400,170),false)
+  assert.equal(feed(500,235),true)
+  assert.equal(feed(600,315),false)
+  assert.equal(feed(700,385),false)
 })

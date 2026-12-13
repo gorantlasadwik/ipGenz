@@ -75,6 +75,7 @@ export class HostLobby {
     const keys = await exchange<{code:string;token:string}>('create', {}, this.stop.signal)
     if (this.stop.signal.aborted) return
     this.keys = keys
+    this.room.renewCode(keys.code)
     this.emit()
     void this.poll()
   }
@@ -131,7 +132,8 @@ export class HostLobby {
     try {
       if (this.inFlight) return
       if (!this.keys) {
-        this.keys = await exchange('create', {}, this.stop.signal)
+        this.keys = await exchange<{code:string;token:string}>('create', {}, this.stop.signal)
+        this.room.renewCode(this.keys.code)
         this.problem = 'Code renewed. Use the new code for invitations.'
         this.fresh = false
         this.emit()
@@ -235,7 +237,7 @@ export async function joinRoom(code: string, name: string, update: (data: PartyV
   try {
     admitted?.(room)
     room.recover = async () => {
-      const retry = await requestSeat(code, name, stop, ticket.id)
+      const retry = await requestSeat(room.matchingCode || code, name, stop, ticket.id)
       try {
         await retry.answer(await room.join(retry.packet))
         void room.exchangeRoutes('host',retry.paths)

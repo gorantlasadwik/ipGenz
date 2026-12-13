@@ -101,3 +101,28 @@ export class Monitor {
     if (received + lost) return { loss: 100 * lost / (received + lost), jitter }
   }
 }
+
+// Use differences between samples, because WebRTC reports cumulative time.
+// Ignore isolated jitter spikes and leave the other viewers' buffers alone.
+export class PlayoutMonitor {
+  private prior = new Map<string,{delay:number;frames:number}>()
+  private slow = 0
+  private next = 0
+
+  behind(stats: RTCStatsReport, now: number) {
+    let delay = 0
+    stats.forEach(r => {
+      if (r.type !== 'inbound-rtp' || r.kind !== 'video' || !Number.isFinite(r.jitterBufferDelay) ||
+        !Number.isFinite(r.jitterBufferEmittedCount)) return
+      const before = this.prior.get(r.id)
+      const frames = r.jitterBufferEmittedCount
+      this.prior.set(r.id,{delay:r.jitterBufferDelay,frames})
+      if (before && frames > before.frames) delay = Math.max(delay,(r.jitterBufferDelay-before.delay)/(frames-before.frames))
+    })
+    this.slow = delay > .55 ? this.slow + 1 : 0
+    if (this.slow < 2 || now < this.next) return false
+    this.slow = 0
+    this.next = now + 30000
+    return true
+  }
+}
